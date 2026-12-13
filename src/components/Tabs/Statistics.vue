@@ -83,6 +83,14 @@ onMounted(() => {
 <template>
   <div class="flex gap-2 flex-col">
     <Alert
+      v-if="helper.workflow?.dailyLimitReached.value"
+      id="daily-limit-reached"
+      title="今日沟通已达150次上限，已停止"
+      description="BOSS 每日沟通上限为150次, 明天再继续投递; 本次运行在触发上限时已停止, 其余岗位未投递也不会标记为执行失败"
+      color="error"
+      show-icon
+    />
+    <Alert
       id="config-statistics"
       description="数据并不完全准确，投递上限根据自身情况调整, 建议 120-140, boss限制最高150"
       color="warning"

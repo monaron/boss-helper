@@ -3,7 +3,10 @@ import { shallowRef, ref, reactive } from 'vue'
 import { createFeishuSync, feishuJobRow } from '@/utils/feishuSync'
 
 import type { HelperContext } from '../useHelper'
+import { isJobListUrl, nextCity, saveCityRotationResume, withCity } from './cityRotation'
+import { isDailyLimitError } from './deliverError'
 import { DependencyMissingError } from './handles'
+import { breakDelay, breakEvery, jitterDelay } from './pacing'
 import type {
   Handler,
   Task,
@@ -63,6 +66,13 @@ export async function useDeliveryWorkflow<C extends HelperContext<C, T, S>, T, S
   const current = ref(0)
   const total = computed(() => helper.jobList.value.length)
   const errorMessage = ref<string | null>(null)
+  /** BOSS 每日沟通上限(150次)已命中, 本次运行已停止 */
+  const dailyLimitReached = ref(false)
+  /** 连续被 AI 筛选拒绝的岗位数, 投递成功或轮换城市后清零 */
+  let aiRejectStreak = 0
+  /** 距离上次长休息已投递的岗位数 */
+  let deliveredSinceBreak = 0
+  const aiFilterTaskId = 'AI筛选'
   const pipeline = shallowRef<Task<C, T, S>[]>([])
   const nodes = shallowRef<
     Array<{
@@ -285,6 +295,20 @@ export async function useDeliveryWorkflow<C extends HelperContext<C, T, S>, T, S
     }
   }
 
+  /** 投递节流: 间隔随机抖动, 每 N 次投递后改为长休息, 均随停止信号取消 */
+  const waitDeliveryPacing = async () => {
+    const conf = helper.conf.formData
+    const every = breakEvery(conf)
+    if (conf.delayJitter && deliveredSinceBreak >= every) {
+      deliveredSinceBreak = 0
+      const rest = breakDelay(conf)
+      logger.info(`投递节流: 已投递 ${every} 个岗位, 长休息 ${Math.round(rest)} 秒`)
+      await delay(rest, () => status.value === 'stop')
+      return
+    }
+    await delay(jitterDelay(conf.delayDeliveryInterval, conf), () => status.value === 'stop')
+  }
+
   const runJob = async (data: WorkflowData<T, S>, mode: WorkflowMode, index = 0) => {
     const key = data.jobData.key
     if (isBlocked(key)) return
@@ -364,6 +388,10 @@ export async function useDeliveryWorkflow<C extends HelperContext<C, T, S>, T, S
           if (res) {
             res.status ??= res.isSkip ? 'warn' : undefined
             res.msg ??= t.label ?? t.id
+            if (!delivered && t.id === aiFilterTaskId && res.isSkip) {
+              aiRejectStreak++
+              log.debug(`AI筛选连续拒绝 ${aiRejectStreak} 个岗位`)
+            }
             if (
               !delivered &&
               t.phase === 'delivery' &&
@@ -372,6 +400,7 @@ export async function useDeliveryWorkflow<C extends HelperContext<C, T, S>, T, S
               !res.isSkip
             ) {
               delivered = true
+              aiRejectStreak = 0
               helper.jobResultMaps.set(key, { status: 'success', msg: '投递成功' })
               await saveJobResult(key, { status: 'success', msg: '投递成功' })
               drafts.delete(key)
@@ -453,6 +482,23 @@ export async function useDeliveryWorkflow<C extends HelperContext<C, T, S>, T, S
         }
         return
       }
+      if (isDailyLimitError(e)) {
+        // BOSS 每日沟通上限: 立刻停止, 后续岗位保持未处理, 不再标记为执行失败
+        dailyLimitReached.value = true
+        log.warn('今日沟通已达150次上限，已停止')
+        helper.jobResultMaps.set(key, {
+          status: 'daily_limit_reached',
+          msg: '今日沟通已达150次上限，已停止',
+          reason: e instanceof Error ? e.message : String(e),
+        })
+        toast.add({
+          title: '今日沟通已达150次上限，已停止',
+          description: 'BOSS 每日沟通上限为150次, 请明天再继续投递',
+          color: 'error',
+        })
+        stop()
+        return
+      }
       log.error('工作流任务执行失败', e)
       helper.jobResultMaps.set(key, {
         status: delivered ? 'success' : 'error',
@@ -461,7 +507,7 @@ export async function useDeliveryWorkflow<C extends HelperContext<C, T, S>, T, S
       })
     } finally {
       if (manuallyFiltered.has(key)) markFiltered(key)
-      else if (status.value === 'stop')
+      else if (status.value === 'stop' && !dailyLimitReached.value)
         helper.jobResultMaps.set(key, { status: 'wait', msg: '已停止' })
       queueFeishu(data)
       if (status.value === 'stop') void feishuSync.flush()
@@ -473,6 +519,7 @@ export async function useDeliveryWorkflow<C extends HelperContext<C, T, S>, T, S
     busy.value = true
     status.value = 'running'
     errorMessage.value = null
+    dailyLimitReached.value = false
     usedTasks.clear()
     void feishuSync.flush()
     try {
@@ -511,26 +558,34 @@ export async function useDeliveryWorkflow<C extends HelperContext<C, T, S>, T, S
   const executeAll = (rawDataMap: Map<string, T>, mode: WorkflowMode = 'auto') =>
     withRun(async () => {
       lastMode.value = mode
+      aiRejectStreak = 0
+      deliveredSinceBreak = 0
       if (mode === 'generate' && !helper.conf.formData.aiGreeting.enable)
         throw new Error('仅生成需要先启用并配置 AI 招呼语')
+      const isStop = () => status.value === 'stop'
       if (mode === 'delivery') {
         const queue = helper.jobList.value.filter(
           (job) => helper.jobResultMaps.get(job.key)?.status === 'ready' && !drafts.has(job.key),
         )
         for (const job of queue) {
           if (
-            status.value === 'stop' ||
+            isStop() ||
             helper.statistics.todayData.value.success >= helper.conf.formData.deliveryLimit.value
           )
             break
           const data = helper.jobMaps.get(job.key)
+          const successBefore = helper.statistics.todayData.value.success
           if (data) await runJob(data, 'delivery')
-          await delay(helper.conf.formData.delayDeliveryInterval, () => status.value === 'stop')
+          if (helper.statistics.todayData.value.success > successBefore) deliveredSinceBreak++
+          if (isStop()) break
+          await waitDeliveryPacing()
         }
         return
       }
-      const isStop = () => status.value === 'stop'
-      await delay(helper.conf.formData.delayDeliveryStarts, isStop)
+      await delay(
+        jitterDelay(helper.conf.formData.delayDeliveryStarts, helper.conf.formData),
+        isStop,
+      )
       const seenJobs = new Set<string>()
       let repeatedJobs = 0
       while (!isStop()) {
@@ -540,7 +595,7 @@ export async function useDeliveryWorkflow<C extends HelperContext<C, T, S>, T, S
         repeatedJobs = hasNewJobs ? 0 : repeatedJobs + jobs.length
         for (const job of jobs) seenJobs.add(job.key)
         if (repeatedJobs >= 50) {
-          log.warn('连续遇到至少 50 个重复岗位且没有新岗位，停止翻页')
+          logger.warn('连续遇到至少 50 个重复岗位且没有新岗位，停止翻页')
           break
         }
         for (const [index, jobData] of jobs.entries()) {
@@ -562,13 +617,16 @@ export async function useDeliveryWorkflow<C extends HelperContext<C, T, S>, T, S
             continue
           const rawData = rawDataMap.get(jobData.key)
           if (!rawData) continue
+          const successBefore = helper.statistics.todayData.value.success
           await runJob(
             { jobData, rawData, state: stateMaps.value.get(jobData.key) ?? {} },
             mode,
             index,
           )
+          if (helper.statistics.todayData.value.success > successBefore) deliveredSinceBreak++
           if (isStop()) break
-          await delay(helper.conf.formData.delayDeliveryInterval, isStop)
+          if (mode === 'auto' && rotateCityAfterRejections()) return
+          await waitDeliveryPacing()
         }
         if (isStop()) break
         if (
@@ -578,7 +636,10 @@ export async function useDeliveryWorkflow<C extends HelperContext<C, T, S>, T, S
           break
         void feishuSync.flush()
         const hasMore = await helper.loadMoreJob(
-          delay(helper.conf.formData.delayDeliveryPageNext, isStop),
+          delay(
+            jitterDelay(helper.conf.formData.delayDeliveryPageNext, helper.conf.formData),
+            isStop,
+          ),
         )
         if (!hasMore) break
       }
@@ -590,6 +651,38 @@ export async function useDeliveryWorkflow<C extends HelperContext<C, T, S>, T, S
     }
     void feishuSync.flush()
   }
+
+  /**
+   * 连续 AI 拒绝达到阈值时轮换城市: 停止当前运行, 只替换 URL 的 city 参数后跳转,
+   * 由页面重新加载后的续跑逻辑继续投递. 返回 true 表示已停止本次运行.
+   */
+  const rotateCityAfterRejections = () => {
+    const conf = helper.conf.formData
+    if (!conf.cityRotation) return false
+    const threshold = Math.max(1, Math.floor(Number(conf.cityRejectThreshold) || 1))
+    if (aiRejectStreak < threshold) return false
+    if (helper.statistics.todayData.value.success >= conf.deliveryLimit.value) return false
+    const url = new URL(location.href)
+    if (!isJobListUrl(url)) {
+      logger.warn('城市轮换: 当前页面不是岗位列表, 跳过轮换')
+      return false
+    }
+    const next = nextCity(conf.cityList, url.searchParams.get('city'))
+    if (!next) {
+      logger.warn('城市轮换: 城市列表已用尽, 停止投递')
+      stop()
+      return true
+    }
+    logger.info(
+      `城市轮换: 连续 ${aiRejectStreak} 个岗位被AI筛选拒绝, 切换到 ${next.name}(${next.code})`,
+    )
+    aiRejectStreak = 0
+    saveCityRotationResume()
+    stop()
+    location.assign(withCity(url, next.code))
+    return true
+  }
+
   const reset = () => {
     if (busy.value) return
     status.value = 'pending'
@@ -610,6 +703,7 @@ export async function useDeliveryWorkflow<C extends HelperContext<C, T, S>, T, S
     current,
     total,
     errorMessage,
+    dailyLimitReached,
     pipeline,
     nodes,
     ctx: helper,

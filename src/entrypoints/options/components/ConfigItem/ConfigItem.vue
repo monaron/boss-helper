@@ -7,6 +7,7 @@ import { useHelper } from '@/composables/useHelper/index.js'
 import type { ConfigItem } from '@/composables/useHelper/type'
 
 import Address from './Address.vue'
+import CityList from './CityList.vue'
 import CustomGreeting from './CustomGreeting.vue'
 import FormItem from './Form/FormItem.vue'
 import FormRange from './Form/FormRange.vue'
@@ -94,6 +95,10 @@ const exp = computed(() => {
   <span v-else-if="item.type === 'checkbox'" :data-help="item.help" :title="item.help">
     <UCheckbox v-model="conf.formData[item.key].value" :label="item.label" />
   </span>
+  <span v-else-if="item.type === 'switch'" :data-help="item.help" :title="item.help">
+    <UCheckbox v-model="conf.formData[item.key]" :label="item.label" />
+  </span>
+  <CityList v-else-if="item.type === 'cityList'" />
   <span
     v-else-if="item.type === 'checkbox-expire'"
     :data-help="item.help"

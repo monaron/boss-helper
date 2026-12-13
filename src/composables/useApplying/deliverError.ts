@@ -44,3 +44,13 @@ export class RateLimitError extends BossHelperError {
     this.name = '操作频繁'
   }
 }
+
+/** BOSS 每日沟通上限(150次)的弹窗文案 */
+const dailyLimitPatterns = [/您今天已与1[5-9]\d位BOSS沟通/, /今日.{0,6}沟通.{0,6}(上限|限制)/]
+
+/** 是否是每日沟通上限(150次)导致的失败 */
+export function isDailyLimitError(error: unknown): boolean {
+  if (error instanceof LimitError) return true
+  const message = error instanceof Error ? error.message : typeof error === 'string' ? error : ''
+  return dailyLimitPatterns.some((pattern) => pattern.test(message))
+}

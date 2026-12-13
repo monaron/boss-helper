@@ -1,0 +1,9 @@
+packages:
+  - 'packages/*'
+allowBuilds:
+  '@parcel/watcher': true
+  esbuild: true
+  protobufjs: true
+  # 仅用于发布脚本下载 Chromium, 构建扩展不需要
+  puppeteer: false
+  vue-demi: true

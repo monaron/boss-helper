@@ -50,6 +50,8 @@ export const jobStatusList = [
   'success',
   'warn',
   'error',
+  // BOSS 每日沟通上限, 属于终止状态
+  'daily_limit_reached',
 ] as const
 
 export type JobStatus = (typeof jobStatusList)[number]

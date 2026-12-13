@@ -28,6 +28,7 @@ const stateMaps: Record<JobStatus, string> = {
   running: '#98F5F9',
   request: '#3498db',
   ai: '#9b59b6',
+  daily_limit_reached: '#e67e22',
 }
 
 const jobStatus = computed(() => {

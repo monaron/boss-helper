@@ -214,6 +214,120 @@ export function useConfigSections() {
                 },
               ],
             },
+            {
+              type: 'div',
+              class: 'grid grid-cols-2 gap-3 mt-3',
+              items: [
+                {
+                  type: 'switch',
+                  key: 'delayJitter',
+                  label: '随机延迟/长休息',
+                  help: '开启后投递开始/间隔/翻页的等待会在倍率区间内随机, 并每投递 N 次插入一次长休息; 关闭则完全保持上面的固定间隔',
+                },
+                {
+                  type: 'inputNumber',
+                  key: 'delayJitterMin',
+                  fieldProps: {
+                    label: '抖动下限(倍)',
+                    'data-help':
+                      '实际等待 = 间隔 × 随机倍率, 0.6 表示最短为原间隔的 60%; 关闭随机延迟时无效',
+                  },
+                  inputNumberProps: {
+                    min: 0.1,
+                    max: 10,
+                    step: 0.1,
+                    precision: 1,
+                  },
+                },
+                {
+                  type: 'inputNumber',
+                  key: 'delayJitterMax',
+                  fieldProps: {
+                    label: '抖动上限(倍)',
+                    'data-help':
+                      '实际等待 = 间隔 × 随机倍率, 1.8 表示最长为原间隔的 180%; 关闭随机延迟时无效',
+                  },
+                  inputNumberProps: {
+                    min: 0.1,
+                    max: 10,
+                    step: 0.1,
+                    precision: 1,
+                  },
+                },
+                {
+                  type: 'inputNumber',
+                  key: 'delayBreakEvery',
+                  fieldProps: {
+                    label: '长休息间隔(次)',
+                    'data-help':
+                      '每成功投递多少个岗位插入一次长休息, 默认 8 次; 关闭随机延迟时无效',
+                  },
+                  inputNumberProps: {
+                    min: 1,
+                    max: 200,
+                  },
+                },
+                {
+                  type: 'inputNumber',
+                  key: 'delayBreakMinS',
+                  fieldProps: {
+                    label: '长休息最短(s)',
+                    'data-help': '长休息随机区间的下限, 默认 120s; 关闭随机延迟时无效',
+                  },
+                  inputNumberProps: {
+                    min: 1,
+                    max: 99999,
+                  },
+                },
+                {
+                  type: 'inputNumber',
+                  key: 'delayBreakMaxS',
+                  fieldProps: {
+                    label: '长休息最长(s)',
+                    'data-help': '长休息随机区间的上限, 默认 300s; 关闭随机延迟时无效',
+                  },
+                  inputNumberProps: {
+                    min: 1,
+                    max: 99999,
+                  },
+                },
+              ],
+            },
+          ],
+        },
+
+        conf.configLevel.intermediate && {
+          label: '城市轮换',
+          value: 'city',
+          items: [
+            {
+              type: 'div',
+              class: 'flex flex-col gap-3',
+              items: [
+                {
+                  type: 'switch',
+                  key: 'cityRotation',
+                  label: '连续AI拒绝后轮换城市',
+                  help: '仅在启用AI筛选时生效: 连续 N 个岗位被AI筛选拒绝后, 保留 query/jobType/degree 等其余搜索条件, 只替换 city 跳转到城市列表中的下一个城市继续投递; 投递成功会重置计数, 达到每日上限或城市列表结束时停止',
+                },
+                {
+                  type: 'inputNumber',
+                  key: 'cityRejectThreshold',
+                  fieldProps: {
+                    label: '连续拒绝阈值(个)',
+                    'data-help': '连续多少个岗位被AI筛选拒绝后切换城市, 默认 8 个',
+                  },
+                  inputNumberProps: {
+                    min: 1,
+                    max: 200,
+                  },
+                },
+                {
+                  type: 'cityList',
+                  key: 'cityList',
+                },
+              ],
+            },
           ],
         },
       ],

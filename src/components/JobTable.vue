@@ -164,6 +164,7 @@ const stateColors: Record<JobStatus, string> = {
   running: '#98F5F9',
   request: '#3498db',
   ai: '#9b59b6',
+  daily_limit_reached: '#e67e22',
 }
 const stateIcons: Partial<Record<JobStatus, string>> = {
   running: 'i-line-md-loading-twotone-loop',

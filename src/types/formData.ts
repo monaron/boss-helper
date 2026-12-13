@@ -12,6 +12,13 @@ export interface Statistics {
 const ConfigLevels = ['beginner', 'intermediate', 'advanced', 'expert'] as const
 export type ConfigLevel = (typeof ConfigLevels)[number]
 
+export interface CityOption {
+  /** 城市名, 仅用于展示和日志 */
+  name: string
+  /** BOSS 城市编码, 即岗位列表 URL 中的 city 参数 */
+  code: string
+}
+
 export interface FormData {
   configLevel: ConfigLevel
   company: FormDataSelect
@@ -54,6 +61,24 @@ export interface FormData {
   delayDeliveryStarts: number
   delayDeliveryInterval: number
   delayDeliveryPageNext: number
+  /** 投递节流: 开启后各延迟在倍率区间内随机, 并按投递次数插入长休息 */
+  delayJitter: boolean
+  /** 抖动倍率下限, 0.6 表示最短为原间隔的 60% */
+  delayJitterMin: number
+  /** 抖动倍率上限, 1.8 表示最长为原间隔的 180% */
+  delayJitterMax: number
+  /** 每投递多少个岗位插入一次长休息 */
+  delayBreakEvery: number
+  /** 长休息最短秒数 */
+  delayBreakMinS: number
+  /** 长休息最长秒数 */
+  delayBreakMaxS: number
+  /** 连续 AI 筛选拒绝达到阈值后轮换城市 */
+  cityRotation: boolean
+  /** 轮换城市列表, 按顺序切换 */
+  cityList: CityOption[]
+  /** 连续 AI 筛选拒绝多少次后切换城市 */
+  cityRejectThreshold: number
 
   version: string
 

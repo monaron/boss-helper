@@ -139,6 +139,8 @@ export type ConfigItem =
       type:
         | 'select'
         | 'checkbox'
+        | 'switch'
+        | 'cityList'
         | (
             | 'salaryRange'
             | 'companySizeRange'

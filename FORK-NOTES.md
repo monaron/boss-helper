@@ -1,0 +1,83 @@
+# Fork notes
+
+Fork of [Ocyss/boss-helper](https://github.com/Ocyss/boss-helper) (MIT, see `LICENSE`), maintained at
+[monaron/boss-helper](https://github.com/monaron/boss-helper). Upstream stays the original author's
+work; this fork only adds the two changes below on top of `main`.
+
+## 1. Delivery jitter / anti-fixed-cadence pacing
+
+`src/composables/useApplying/pacing.ts`, wired into `src/composables/useApplying/index.ts`.
+
+Every delivery wait (`delayDeliveryStarts`, `delayDeliveryInterval`, `delayDeliveryPageNext`) is
+multiplied by a uniform random factor in `[delayJitterMin, delayJitterMax]` (default `0.6 - 1.8`),
+and after every `delayBreakEvery` successful deliveries (default `8`) the normal interval is
+replaced by one longer pause uniformly drawn from `[delayBreakMinS, delayBreakMaxS]`
+(default `120 - 300` s). Randomness is real `Math.random()`; the waits reuse the existing
+`delay(seconds, isStopped)` helper, so a user stop interrupts a pending wait instead of being
+ignored. Setting `delayJitter` to `false` restores the old fixed delays exactly (breaks are part
+of the same switch).
+
+New `formData` keys (defaults in `src/composables/conf/info.ts`):
+
+| key               | default | meaning                                        |
+| ----------------- | ------- | ---------------------------------------------- |
+| `delayJitter`     | `true`  | enable randomised waits + periodic long breaks |
+| `delayJitterMin`  | `0.6`   | lower multiplier bound                         |
+| `delayJitterMax`  | `1.8`   | upper multiplier bound                         |
+| `delayBreakEvery` | `8`     | deliveries between long breaks                 |
+| `delayBreakMinS`  | `120`   | long break lower bound (s)                     |
+| `delayBreakMaxS`  | `300`   | long break upper bound (s)                     |
+
+UI: options page -> 延迟配置, below 投递开始 / 投递间隔 / 投递翻页.
+
+## 2. City rotation on consecutive AI rejections
+
+`src/composables/useApplying/cityRotation.ts`, wired into `src/composables/useApplying/index.ts`
+and `src/entrypoints/boss/index.ts`.
+
+While a delivery run is going, each job skipped by the `AI筛选` task increments a consecutive
+rejection counter; a successful delivery resets it, and skips from other filters leave it alone.
+When the counter reaches `cityRejectThreshold` and `cityRotation` is on, the run stops cleanly, the
+current job-list URL is rebuilt with only its `city` query parameter replaced (so `query`,
+`jobType`, `degree` and the rest are preserved), and the page navigates there. After the reload a
+`sessionStorage` resume marker (60 s TTL) makes the extension wait for the new job list, reload
+config/statistics and restart the delivery run. Rotation stops entirely when the daily delivery
+limit is reached or the city list is exhausted.
+
+New `formData` keys (defaults in `src/composables/conf/info.ts`):
+
+| key                   | default                                                                                                                                        |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cityRotation`        | `false`                                                                                                                                        |
+| `cityList`            | 广州 `101280100`, 深圳 `101280600`, 上海 `101020100`, 杭州 `101210100`, 北京 `101010100`, 成都 `101270100`, 武汉 `101200100`, 南京 `101190100` |
+| `cityRejectThreshold` | `8`                                                                                                                                            |
+
+UI: options page -> 城市轮换 (boolean switch, threshold, editable city list).
+
+Custom greeting and AI greeting behaviour is untouched; both keep their upstream defaults (off).
+
+## 3. Daily communication limit (150) stops the run cleanly
+
+`src/composables/useApplying/deliverError.ts` (`isDailyLimitError`), wired into
+`src/composables/useApplying/index.ts`.
+
+BOSS hard-caps 沟通 at 150 per day. Upstream turned the resulting `LimitError`
+(「您今天已与150位BOSS沟通」) into a normal task failure, so every following job was marked
+执行失败. Now the error is recognised by type _and_ by its dialog text
+(`您今天已与\d+位BOSS沟通`, or 「今日…沟通…上限/限制」); the workflow then
+
+- records the current job as status `daily_limit_reached` with the message
+  「今日沟通已达150次上限，已停止」 (new `JobStatus`, orange marker in the card/table UI),
+- stops the run immediately (`status = 'stop'`), so no further job is clicked or processed and
+  nothing else is labelled 执行失败,
+- leaves the remaining jobs untouched (not `wait`, not `error`), and
+- raises a toast plus a red banner in the statistics tab, exposed as
+  `workflow.dailyLimitReached` for the UI.
+
+No new config keys; the limit is detected from BOSS's own response.
+
+## Build
+
+The repo ships a bun lockfile; a `pnpm-workspace.yaml` was added so `pnpm install` / `pnpm build`
+work with pnpm (the workspace member `packages/devlog-ui` is a git submodule, run
+`git submodule update --init` before installing).

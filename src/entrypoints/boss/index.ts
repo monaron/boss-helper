@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import { defineUnlistedScript } from '#imports'
 import { appearanceConf } from '@/composables/conf'
 import { useConfigSections } from '@/composables/conf/sections'
+import { takeCityRotationResume } from '@/composables/useApplying/cityRotation'
 import type { WorkflowData } from '@/composables/useApplying/type'
 import { createLazyObject, isInitialized } from '@/composables/useApplying/type'
 import type { JobData } from '@/composables/useHelper'
@@ -502,6 +503,20 @@ export class BossHelperCtx extends HelperContext<BossHelperCtx, BoosJobData, {}>
 //   }
 // }
 
+/** 城市轮换跳转后: 等待岗位列表就绪, 再按投递模式继续本次运行 */
+async function resumeCityRotation(ctx: BossHelperCtx) {
+  if (!takeCityRotationResume()) return
+  for (let i = 0; i < 120 && ctx.jobList.value.length === 0; i++) await delay(0.5)
+  if (!ctx.jobList.value.length) {
+    logger.warn('城市轮换: 岗位列表为空, 未自动继续投递')
+    return
+  }
+  await ctx.conf.confInit()
+  await ctx.statistics.updateStatistics()
+  logger.info('城市轮换: 岗位列表已就绪, 继续投递')
+  await ctx.start('auto')
+}
+
 export default defineUnlistedScript(async () => {
   // hookChatSocket()
 
@@ -532,4 +547,5 @@ export default defineUnlistedScript(async () => {
   )
 
   await run(bossHelpCtx)
+  void resumeCityRotation(bossHelpCtx)
 })
