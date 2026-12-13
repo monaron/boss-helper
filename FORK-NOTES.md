@@ -2,7 +2,7 @@
 
 Fork of [Ocyss/boss-helper](https://github.com/Ocyss/boss-helper) (MIT, see `LICENSE`), maintained at
 [monaron/boss-helper](https://github.com/monaron/boss-helper). Upstream stays the original author's
-work; this fork only adds the two changes below on top of `main`.
+work; this fork only adds the three changes below on top of `main`.
 
 ## 1. Delivery jitter / anti-fixed-cadence pacing
 
@@ -64,7 +64,7 @@ Custom greeting and AI greeting behaviour is untouched; both keep their upstream
 BOSS hard-caps 沟通 at 150 per day. Upstream turned the resulting `LimitError`
 (「您今天已与150位BOSS沟通」) into a normal task failure, so every following job was marked
 执行失败. Now the error is recognised by type _and_ by its dialog text
-(`您今天已与\d+位BOSS沟通`, or 「今日…沟通…上限/限制」); the workflow then
+(`您今天已与1[5-9]\d位BOSS沟通`, or 「今日…沟通…上限/限制」); the workflow then
 
 - records the current job as status `daily_limit_reached` with the message
   「今日沟通已达150次上限，已停止」 (new `JobStatus`, orange marker in the card/table UI),
@@ -81,3 +81,7 @@ No new config keys; the limit is detected from BOSS's own response.
 The repo ships a bun lockfile; a `pnpm-workspace.yaml` was added so `pnpm install` / `pnpm build`
 work with pnpm (the workspace member `packages/devlog-ui` is a git submodule, run
 `git submodule update --init` before installing).
+
+One latent upstream bug fixed in passing: the repeated-job guard in
+`useApplying/index.ts` called `log.warn`, but `log` is only in scope inside `runJob`, so hitting
+50 repeated jobs would have thrown a `ReferenceError`; it now uses `logger.warn`.
