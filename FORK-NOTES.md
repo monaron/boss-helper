@@ -76,6 +76,19 @@ BOSS hard-caps 沟通 at 150 per day. Upstream turned the resulting `LimitError`
 
 No new config keys; the limit is detected from BOSS's own response.
 
+## 4. Activity filter accepts only recruiters active today
+
+`src/composables/useApplying/handles.ts`, task `活跃度过滤`. The upstream rule skipped only
+jobs without activity info, timestamps older than 7 days, or texts containing 月/年 — so 本周活跃
+passed. The fork now passes only jobs whose recruiter is active **today**:
+
+- `activeTimeStr` contains 刚刚 or 今日, or
+- there is no activity text but `activeTime` falls on the current local calendar day.
+
+Everything else (本周/本月/older/missing) is skipped and counted in
+`statistics.todayData.activityFilter`, with a reason such as 「非今日活跃: 本周活跃」or
+「无活跃信息」. Task label and config switch are unchanged.
+
 ## Build
 
 The repo ships a bun lockfile; a `pnpm-workspace.yaml` was added so `pnpm install` / `pnpm build`

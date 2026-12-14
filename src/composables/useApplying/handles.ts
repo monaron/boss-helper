@@ -348,24 +348,34 @@ export class TaskRegistry<C extends HelperContext<C, T, S>, T, S = {}> {
       return
     }
     return async (_, { jobData }) => {
-      const activeText = jobData.activeTimeStr
+      const activeText = jobData.activeTimeStr?.trim() ?? ''
       const activeTime = jobData.activeTime
 
-      if (!activeText && !activeTime) {
-        ctx.helper.statistics.todayData.value.activityFilter++
-        return taskResult.skip(`无活跃内容,如果全失败请反馈`)
-      } else if (!activeText && activeTime) {
-        if (ctx.now.getTime() - activeTime >= 7 * 24 * 60 * 60 * 1000) {
-          ctx.helper.statistics.todayData.value.activityFilter++
-          return taskResult.skip(`不活跃 [${new Date(activeTime).toLocaleString()}]`)
+      // 仅放行今日活跃: 文案含「刚刚」/「今日」, 或无文案但时间戳落在今天
+      if (activeText) {
+        if (activeText.includes('刚刚') || activeText.includes('今日')) {
+          return
         }
-      } else if (!activeText) {
         ctx.helper.statistics.todayData.value.activityFilter++
-        return taskResult.skip(`无活跃信息,如果全失败请反馈`)
-      } else if (activeText.includes('月') || activeText.includes('年')) {
-        ctx.helper.statistics.todayData.value.activityFilter++
-        return taskResult.skip(`不活跃, [${activeText}]`)
+        return taskResult.skip(`非今日活跃: ${activeText}`)
       }
+
+      if (typeof activeTime === 'number' && Number.isFinite(activeTime)) {
+        const activeDate = new Date(activeTime)
+        const now = ctx.now
+        const isToday =
+          activeDate.getFullYear() === now.getFullYear() &&
+          activeDate.getMonth() === now.getMonth() &&
+          activeDate.getDate() === now.getDate()
+        if (isToday) {
+          return
+        }
+        ctx.helper.statistics.todayData.value.activityFilter++
+        return taskResult.skip(`非今日活跃: ${activeDate.toLocaleString()}`)
+      }
+
+      ctx.helper.statistics.todayData.value.activityFilter++
+      return taskResult.skip('无活跃信息')
     }
   })
 
