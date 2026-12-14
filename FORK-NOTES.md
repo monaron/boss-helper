@@ -89,6 +89,25 @@ Everything else (本周/本月/older/missing) is skipped and counted in
 `statistics.todayData.activityFilter`, with a reason such as 「非今日活跃: 本周活跃」or
 「无活跃信息」. Task label and config switch are unchanged.
 
+## 5. Read-only BOSS chat reply-event collector
+
+`src/entrypoints/boss-chat-tap.content.ts` (MAIN world, `document_start`, `/web/geek/chat*`) is a
+jitou-style response tap: it wraps `window.fetch` and `XMLHttpRequest`, parses the page's own
+`getGeekFriendList` / `geekFilterByLabel` responses, merges entries by `encryptBossId`, and
+publishes `{version, ts, list}` on `document.documentElement[data-boss-chat-tap]`.
+
+`src/entrypoints/boss-chat.content/` (ISOLATED world, same URL) consumes that attribute, fuses
+conversation unread badges from `.notice-badge` / `.unread-count` DOM cards, and stores
+deduplicated reply events in IndexedDB (`boss-chat-reply-events` → `reply_events`, keyed by
+`event_id = conversation_key:msg_id`). The record carries every field from survey §7.3 of
+`research/outreach-models/boss-chat-scraping-survey.md`; `securityId` stays out of the stored
+event and out of every dedupe key. `delivery_id` is nullable because this fork has no persistent
+per-delivery record id yet; `encrypt_boss_id` plus the job fields are the join key.
+
+A small read-only panel on the chat page shows inbound reply counts and exports JSON / CSV. The
+module makes no HTTP requests, sends nothing, clicks no conversation, and uses no timers (any
+future request path is documented to floor at 30 s + jitter).
+
 ## Build
 
 The repo ships a bun lockfile; a `pnpm-workspace.yaml` was added so `pnpm install` / `pnpm build`
