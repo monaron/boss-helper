@@ -1,6 +1,6 @@
 {
-  "version": "0.5.8",
-  "version_description": "Read-only BOSS chat reply-event recorder",
+  "version": "0.5.9",
+  "version_description": "Start delivery from the first configured city",
   "store": {
     "chrome": [
       "Chrome Store, 需要魔法，审核速度较慢",

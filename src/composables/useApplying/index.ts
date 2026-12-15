@@ -3,7 +3,13 @@ import { shallowRef, ref, reactive } from 'vue'
 import { createFeishuSync, feishuJobRow } from '@/utils/feishuSync'
 
 import type { HelperContext } from '../useHelper'
-import { isJobListUrl, nextCity, saveCityRotationResume, withCity } from './cityRotation'
+import {
+  isJobListUrl,
+  nextCity,
+  saveCityRotationResume,
+  startCityForUrl,
+  withCity,
+} from './cityRotation'
 import { isDailyLimitError } from './deliverError'
 import { DependencyMissingError } from './handles'
 import { breakDelay, breakEvery, jitterDelay } from './pacing'
@@ -555,13 +561,35 @@ export async function useDeliveryWorkflow<C extends HelperContext<C, T, S>, T, S
     withRun(() => runJob(data, mode))
   const execute = (data: WorkflowData<T, S>, index = 0) =>
     withRun(() => runJob(data, 'auto', index))
-  const executeAll = (rawDataMap: Map<string, T>, mode: WorkflowMode = 'auto') =>
+  const executeAll = (
+    rawDataMap: Map<string, T>,
+    mode: WorkflowMode = 'auto',
+    options?: { keepCity?: boolean },
+  ) =>
     withRun(async () => {
       lastMode.value = mode
       aiRejectStreak = 0
       deliveredSinceBreak = 0
       if (mode === 'generate' && !helper.conf.formData.aiGreeting.enable)
         throw new Error('仅生成需要先启用并配置 AI 招呼语')
+      const conf = helper.conf.formData
+      if (mode === 'auto' && !options?.keepCity && conf.cityRotation) {
+        const url = new URL(location.href)
+        if (!isJobListUrl(url)) {
+          logger.warn('开始投递: 当前页面不是岗位列表, 跳过城市对齐')
+        } else if (!conf.cityList?.length) {
+          logger.warn('开始投递: 城市列表为空, 跳过城市对齐')
+        } else {
+          const first = startCityForUrl(conf.cityList, url)
+          if (first) {
+            logger.info(`开始投递: 城市对齐到 ${first.name}(${first.code})`)
+            saveCityRotationResume()
+            stop()
+            location.assign(withCity(url, first.code))
+            return
+          }
+        }
+      }
       const isStop = () => status.value === 'stop'
       if (mode === 'delivery') {
         const queue = helper.jobList.value.filter(

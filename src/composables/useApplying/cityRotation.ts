@@ -29,6 +29,16 @@ export function nextCity(
   return list[index + 1] ?? null
 }
 
+/** 开始投递时的对齐目标: 当前 URL 的 city 与列表首项不同(含缺失)时返回首项, 否则 null */
+export function startCityForUrl(
+  list: CityOption[] | undefined,
+  url: URL,
+): CityOption | null {
+  const first = list?.[0]
+  if (!first) return null
+  return url.searchParams.get('city') === first.code ? null : first
+}
+
 /** 记录一次待续跑的城市轮换(页面跳转会销毁当前上下文) */
 export function saveCityRotationResume() {
   try {

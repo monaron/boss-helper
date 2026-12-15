@@ -124,7 +124,10 @@ export abstract class HelperContext<C extends HelperContext<C, T, S>, T, S> {
   abstract onMount(): Promise<void>
   abstract getConfigItems(): ComputedRef<[AlertItem[], (ConfigAccordionItem | false)[]]>
 
-  abstract start(mode?: 'auto' | 'filter' | 'generate' | 'delivery'): Promise<void>
+  abstract start(
+    mode?: 'auto' | 'filter' | 'generate' | 'delivery',
+    options?: { keepCity?: boolean },
+  ): Promise<void>
   abstract hasJobDetails(key: string): boolean
   private detailRequests = new Map<string, Promise<void>>()
   jobActionBusy = ref(false)

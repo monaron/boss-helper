@@ -213,12 +213,15 @@ export class BossHelperCtx extends HelperContext<BossHelperCtx, BoosJobData, {}>
     return true
   }
 
-  async start(mode: 'auto' | 'filter' | 'generate' | 'delivery' = 'auto') {
+  async start(
+    mode: 'auto' | 'filter' | 'generate' | 'delivery' = 'auto',
+    options?: { keepCity?: boolean },
+  ) {
     if (this.jobActionBusy.value) return
     if (!this.workflow) {
       this.workflow = await bossWorkflow(this)
     }
-    await this.workflow.executeAll(this._jobDataMap, mode)
+    await this.workflow.executeAll(this._jobDataMap, mode, options)
   }
 
   async sendMessage(data: WorkflowData<BoosJobData, {}>, msgs: FormDataInput['value']) {
@@ -503,7 +506,7 @@ export class BossHelperCtx extends HelperContext<BossHelperCtx, BoosJobData, {}>
 //   }
 // }
 
-/** 城市轮换跳转后: 等待岗位列表就绪, 再按投递模式继续本次运行 */
+/** 城市轮换/开始投递对齐跳转后: 等待岗位列表就绪, 再按投递模式继续本次运行 */
 async function resumeCityRotation(ctx: BossHelperCtx) {
   if (!takeCityRotationResume()) return
   for (let i = 0; i < 120 && ctx.jobList.value.length === 0; i++) await delay(0.5)
@@ -514,7 +517,8 @@ async function resumeCityRotation(ctx: BossHelperCtx) {
   await ctx.conf.confInit()
   await ctx.statistics.updateStatistics()
   logger.info('城市轮换: 岗位列表已就绪, 继续投递')
-  await ctx.start('auto')
+  // 续跑的城市是轮换/对齐已经选定的, 不要再次被开始对齐拉回列表首项
+  await ctx.start('auto', { keepCity: true })
 }
 
 export default defineUnlistedScript(async () => {

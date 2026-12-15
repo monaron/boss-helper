@@ -39,10 +39,18 @@ While a delivery run is going, each job skipped by the `AI筛选` task increment
 rejection counter; a successful delivery resets it, and skips from other filters leave it alone.
 When the counter reaches `cityRejectThreshold` and `cityRotation` is on, the run stops cleanly, the
 current job-list URL is rebuilt with only its `city` query parameter replaced (so `query`,
-`jobType`, `degree` and the rest are preserved), and the page navigates there. After the reload a
-`sessionStorage` resume marker (60 s TTL) makes the extension wait for the new job list, reload
-config/statistics and restart the delivery run. Rotation stops entirely when the daily delivery
-limit is reached or the city list is exhausted.
+`jobType`, `degree` and the rest are preserved), and the page navigates there. A `sessionStorage`
+resume marker (60 s TTL) makes the extension wait for the new job list, reload config/statistics
+and restart the delivery run. Rotation stops entirely when the daily delivery limit is reached or
+the city list is exhausted.
+
+Starting a run (`auto` mode) with `cityRotation` on also aligns the page to `cityList[0]`: when the
+current job-list URL's `city` differs from (or lacks) the first city's code, the run saves the same
+resume marker, stops, and navigates to the URL with only `city` replaced, so the reloaded page
+auto-continues there. The resume flow's own start passes `keepCity`, so a run resumed at a rotated
+city (`cityList[i]`) keeps that city instead of being pulled back to `cityList[0]`; a fresh manual
+开始投递 after the list is exhausted aligns back to `cityList[0]`. Empty city lists or non-job-list
+URLs skip alignment and keep the previous behaviour (the latter logs a warning).
 
 New `formData` keys (defaults in `src/composables/conf/info.ts`):
 
