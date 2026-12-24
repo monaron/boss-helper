@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 
-import { useConf } from '@/composables/conf'
+import { formDataPresetsKey, useConf } from '@/composables/conf'
+import type { FormDataPreset } from '@/composables/conf'
 import { useAccounts } from '@/composables/useAccounts'
 import type { Account } from '@/composables/useAccounts'
 import { counter } from '@/message'
@@ -11,7 +12,7 @@ const props = defineProps<{
   busy: boolean
   manage: (action: () => Promise<unknown> | unknown, reload?: boolean) => Promise<void>
 }>()
-const formDataPresets = defineModel<{ label: string; value: string }[]>({
+const formDataPresets = defineModel<FormDataPreset[]>({
   required: true,
 })
 const conf = useConf()
@@ -24,24 +25,68 @@ const {
   setDefaultPreset: updateDefaultPreset,
 } = useAccounts()
 const toast = useToast()
-const presetsKey = 'local:FormDataPreses'
+const presetsKey = formDataPresetsKey
 const accountsKey = 'local:HelperAccounts'
 
 const newPresetName = ref('')
 const newAccountName = ref('')
+const copyCurrentConfig = ref(true)
 const editingPreset = ref<string | null>(null)
 const editingAccount = ref<string | null>(null)
 const renameValue = ref('')
+const searchDrafts = ref<Record<string, string>>({})
+
+function presetSearch(preset: FormDataPreset) {
+  return searchDrafts.value[preset.value] ?? preset.search ?? ''
+}
+
+function setPresetSearchDraft(value: string, search: string | number) {
+  searchDrafts.value = { ...searchDrafts.value, [value]: String(search ?? '') }
+}
+
+function clearPresetSearchDraft(value: string) {
+  if (!(value in searchDrafts.value)) return
+  const drafts = { ...searchDrafts.value }
+  delete drafts[value]
+  searchDrafts.value = drafts
+}
 
 async function createPreset() {
   const label = newPresetName.value.trim()
   if (!label) return
   await props.manage(async () => {
-    const presets = [...formDataPresets.value, { label, value: Date.now().toString() }]
+    const value = Date.now().toString()
+    if (copyCurrentConfig.value) {
+      await counter.storageSet(`local:web-geek-job-FormData-${value}`, jsonClone(conf.formData))
+    }
+    const presets = [...formDataPresets.value, { label, value }]
     await counter.storageSet(presetsKey, jsonClone(presets))
     formDataPresets.value = presets
     newPresetName.value = ''
     toast.add({ title: '预设已创建', color: 'success' })
+  }, false)
+}
+
+async function savePresetSearch(preset: FormDataPreset) {
+  const draft = searchDrafts.value[preset.value]
+  if (draft === undefined) return
+  const search = draft.trim()
+  if (search === (preset.search ?? '').trim()) {
+    clearPresetSearchDraft(preset.value)
+    return
+  }
+  await props.manage(async () => {
+    const presets = formDataPresets.value.map((item) => {
+      if (item.value !== preset.value) return item
+      const next: FormDataPreset = { ...item }
+      if (search) next.search = search
+      else delete next.search
+      return next
+    })
+    await counter.storageSet(presetsKey, jsonClone(presets))
+    formDataPresets.value = presets
+    clearPresetSearchDraft(preset.value)
+    toast.add({ title: '搜索链接已保存', color: 'success' })
   }, false)
 }
 
@@ -141,13 +186,19 @@ async function setDefaultPreset(value: string, preset: string) {
       <template #header>
         <div class="flex flex-wrap items-center justify-between gap-3">
           <h2 class="font-semibold">预设管理</h2>
-          <form class="flex items-center gap-2" @submit.prevent="createPreset">
+          <form class="flex flex-wrap items-center gap-2" @submit.prevent="createPreset">
             <UInput
               v-model="newPresetName"
               placeholder="新预设名称"
               size="sm"
               class="w-44"
               aria-label="新预设名称"
+              :disabled="busy"
+            />
+            <UCheckbox
+              v-model="copyCurrentConfig"
+              label="复制当前配置"
+              data-help="勾选后新预设从当前配置复制一份；不勾选则使用默认配置"
               :disabled="busy"
             />
             <UButton
@@ -163,60 +214,75 @@ async function setDefaultPreset(value: string, preset: string) {
         </div>
       </template>
       <div class="divide-y divide-default">
-        <div
-          v-for="preset in formDataPresets"
-          :key="preset.value"
-          class="flex items-center justify-between gap-3 py-3"
-        >
-          <div v-if="editingPreset === preset.value" class="flex min-w-0 flex-1 items-center gap-2">
-            <UInput
-              v-model="renameValue"
-              size="sm"
-              class="min-w-0 flex-1"
-              aria-label="预设名称"
-              :disabled="busy"
-              @keydown.enter.prevent="savePresetRename(preset)"
-              @keydown.esc="cancelRename"
-            />
-            <UButton
-              label="保存"
-              size="sm"
-              color="primary"
-              variant="solid"
-              :disabled="busy || !renameValue.trim()"
-              @click="savePresetRename(preset)"
-            />
-            <UButton
-              label="取消"
-              size="sm"
-              color="neutral"
-              variant="outline"
-              :disabled="busy"
-              @click="cancelRename"
-            />
-          </div>
-          <template v-else>
-            <span class="min-w-0 flex-1 wrap-break-word">{{ preset.label }}</span>
-            <UTooltip text="重命名">
-              <UButton
-                icon="i-lucide-pencil"
-                color="neutral"
-                variant="ghost"
-                size="xs"
-                square
-                aria-label="重命名预设"
+        <div v-for="preset in formDataPresets" :key="preset.value" class="py-3 space-y-2">
+          <div class="flex items-center justify-between gap-3">
+            <div
+              v-if="editingPreset === preset.value"
+              class="flex min-w-0 flex-1 items-center gap-2"
+            >
+              <UInput
+                v-model="renameValue"
+                size="sm"
+                class="min-w-0 flex-1"
+                aria-label="预设名称"
                 :disabled="busy"
-                @click="startRenamePreset(preset)"
+                @keydown.enter.prevent="savePresetRename(preset)"
+                @keydown.esc="cancelRename"
               />
-            </UTooltip>
-            <UButton
-              label="删除"
-              color="error"
-              variant="ghost"
-              :disabled="busy || preset.value === 'default'"
-              @click="deletePreset(preset.value, preset.label)"
-            />
-          </template>
+              <UButton
+                label="保存"
+                size="sm"
+                color="primary"
+                variant="solid"
+                :disabled="busy || !renameValue.trim()"
+                @click="savePresetRename(preset)"
+              />
+              <UButton
+                label="取消"
+                size="sm"
+                color="neutral"
+                variant="outline"
+                :disabled="busy"
+                @click="cancelRename"
+              />
+            </div>
+            <template v-else>
+              <span class="min-w-0 flex-1 wrap-break-word">{{ preset.label }}</span>
+              <UTooltip text="重命名">
+                <UButton
+                  icon="i-lucide-pencil"
+                  color="neutral"
+                  variant="ghost"
+                  size="xs"
+                  square
+                  aria-label="重命名预设"
+                  :disabled="busy"
+                  @click="startRenamePreset(preset)"
+                />
+              </UTooltip>
+              <UButton
+                label="删除"
+                color="error"
+                variant="ghost"
+                :disabled="busy || preset.value === 'default'"
+                @click="deletePreset(preset.value, preset.label)"
+              />
+            </template>
+          </div>
+          <UInput
+            v-if="editingPreset !== preset.value"
+            :model-value="presetSearch(preset)"
+            placeholder="岗位列表URL(可选)"
+            size="sm"
+            class="w-full"
+            :aria-label="`${preset.label}的搜索链接`"
+            data-help="该方向对应的 BOSS 岗位列表 URL（可选）；面板点击此方向时跳转到该链接并自动开始投递。留空仅切换预设"
+            :disabled="busy"
+            @update:model-value="(v) => setPresetSearchDraft(preset.value, v)"
+            @blur="savePresetSearch(preset)"
+            @keydown.enter.prevent="savePresetSearch(preset)"
+            @keydown.esc="clearPresetSearchDraft(preset.value)"
+          />
         </div>
       </div>
     </UCard>

@@ -13,6 +13,15 @@ import { defaultFormData } from './info'
 
 export * from './info'
 
+export interface FormDataPreset {
+  label: string
+  value: string
+  /** 该方向对应的 BOSS 岗位列表 URL (可选), 面板点击方向时跳转并自动开始 */
+  search?: string
+}
+
+export const formDataPresetsKey = 'local:FormDataPreses'
+
 export const appearanceConf = useStorageAsync(
   'appearance-conf',
   {

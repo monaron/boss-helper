@@ -12,7 +12,14 @@ import Statistics from '@/components/Tabs/Statistics.vue'
 import { usePanelStatus } from '@/components/usePanelStatus'
 import Version from '@/components/Version.vue'
 import { useConf, appearanceConf } from '@/composables/conf'
+import type { FormDataPreset } from '@/composables/conf'
 import { useAccounts } from '@/composables/useAccounts'
+import {
+  resolveCityPool,
+  saveDirectionStart,
+  withCity,
+} from '@/composables/useApplying/cityRotation'
+import { useJobActions } from '@/composables/useJobActions'
 import { useModel } from '@/composables/useModel'
 import { counter } from '@/message'
 import { logger } from '@/utils/logger'
@@ -24,6 +31,7 @@ const model = useModel()
 
 const helper = useHelper()
 const status = usePanelStatus()
+const actions = useJobActions()
 const conf = useConf()
 const accounts = useAccounts()
 const switchingAccount = ref(false)
@@ -39,7 +47,12 @@ async function onProtocol() {
   protocolShow.value = false
   fullProtocolShow.value = false
 }
-const presetOptions = ref<{ label: string; value: string }[]>([])
+const presetOptions = ref<FormDataPreset[]>([])
+const directionChips = computed<FormDataPreset[]>(() => {
+  const list = presetOptions.value
+  const hasDefault = list.some((preset) => preset.value === 'default')
+  return hasDefault ? list : [{ label: '默认配置', value: 'default' }, ...list]
+})
 const presetName = computed(() => {
   if (conf.formDataPreset.value === accounts.currentAccount.value?.preset) return ''
   return (
@@ -63,6 +76,61 @@ async function switchPreset(value: string) {
   try {
     await conf.switchPreset(value)
     await model.initModel()
+  } finally {
+    switchingAccount.value = false
+  }
+}
+
+const directionBusy = computed(
+  () => helper.workflowRunning.value || switchingAccount.value || helper.jobActionBusy.value,
+)
+
+function onDirectionClick(preset: FormDataPreset) {
+  if (directionBusy.value) return
+  if (preset.value === conf.formDataPreset.value) {
+    if (status.limitReached.value) {
+      toast.add({ title: '今日已达上限', color: 'warning' })
+      return
+    }
+    if (!helper.jobList.value.length) {
+      toast.add({ title: '尚未扫描到岗位，请先打开岗位列表', color: 'warning' })
+      return
+    }
+    void actions.run('开始投递', () => helper.start('auto'))
+    return
+  }
+  void switchDirection(preset)
+}
+
+async function switchDirection(preset: FormDataPreset) {
+  if (directionBusy.value) return
+  switchingAccount.value = true
+  try {
+    await conf.switchPreset(preset.value)
+    await model.initModel()
+    const search = preset.search?.trim()
+    if (!search) return
+    let url: URL
+    try {
+      url = new URL(search)
+    } catch {
+      toast.add({ title: '搜索链接格式无效', color: 'error' })
+      return
+    }
+    const pools = conf.formData.cityPools
+    const resolved = resolveCityPool(pools, url)
+    const pool = resolved?.cities?.length
+      ? resolved
+      : (pools ?? []).find((item) => item.cities?.length)
+    const code = pool?.cities[0]?.code
+    if (!code) {
+      toast.add({ title: '岗位池为空，未跳转搜索链接', color: 'warning' })
+      return
+    }
+    saveDirectionStart()
+    location.assign(withCity(url, code))
+  } catch (error) {
+    toast.add({ title: `预设切换失败: ${String(error)}`, color: 'error' })
   } finally {
     switchingAccount.value = false
   }
@@ -324,6 +392,25 @@ function openStore() {
 
           <div v-if="netAlert" :key="netAlert.key" class="netAlerts">
             <Alert :id="`netConf-${netAlert.key}`" v-bind="netAlert.data" />
+          </div>
+          <!-- 方向: 一键切换预设/跳转岗位列表并自动开始 -->
+          <div class="flex flex-wrap items-center gap-1.5 pb-1" aria-label="投递方向">
+            <span class="text-xs text-muted">方向</span>
+            <UButton
+              v-for="chip in directionChips"
+              :key="chip.value"
+              size="xs"
+              :color="chip.value === conf.formDataPreset.value ? 'primary' : 'neutral'"
+              :variant="chip.value === conf.formDataPreset.value ? 'soft' : 'ghost'"
+              :disabled="directionBusy"
+              :aria-pressed="chip.value === conf.formDataPreset.value"
+              :data-help="
+                chip.search?.trim() ? '切换到该方向并打开岗位列表, 自动开始投递' : '切换到该预设'
+              "
+              @click="onDirectionClick(chip)"
+            >
+              {{ chip.label }}
+            </UButton>
           </div>
           <UTabs
             :items="items"

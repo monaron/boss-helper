@@ -1,6 +1,6 @@
 {
-  "version": "0.7.1",
-  "version_description": "岗位池编辑: 拖拽城市行在池之间移动或排序",
+  "version": "0.8.0",
+  "version_description": "岗位一键开始: 预设搜索链接与面板方向切换",
   "store": {
     "chrome": [
       "Chrome Store, 需要魔法，审核速度较慢",

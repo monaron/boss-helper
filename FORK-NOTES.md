@@ -260,3 +260,29 @@ One latent upstream bug fixed in passing: the repeated-job guard in
   and 添加池 behave as before. A muted hint 「可拖动城市行在池之间移动或排序」 sits under the
   pool list.
 - Bumped to 0.7.1 (package.json + net-conf.json).
+
+## 11. 0.8.0 — 岗位一键开始 (direction presets)
+
+- Preset records in `local:FormDataPreses` (`FormDataPreset` in `src/composables/conf/index.ts`)
+  gain an optional `search` string: the BOSS job-list URL for that 岗位/direction.
+- 管理页 (`ManagementPage.vue`): each preset row has a 「搜索链接」 input (placeholder
+  岗位列表URL(可选)) persisted to `local:FormDataPreses` on blur / Enter; 创建预设 gains a
+  「复制当前配置」 checkbox (default on) that copies the active `conf.formData` into
+  `local:web-geek-job-FormData-<newValue>` so the new direction starts from the current config
+  (unchecked writes nothing → defaults). Rename / delete unchanged.
+- Panel (`App.vue`): compact 方向 chip row under the header on every tab — base 默认配置 chip plus
+  one chip per preset, active chip highlighted; disabled while a workflow/switch is in flight.
+  Clicking the already-active chip runs 开始投递 (`start('auto')`). Clicking another chip switches
+  preset (`conf.switchPreset` + `model.initModel()`); if that preset has a `search` URL it resolves
+  the city pool from the freshly loaded `cityPools` (`resolveCityPool`, fallback first pool with
+  cities), takes `cities[0].code`, builds `withCity(url, code)`, writes the
+  `boss-helper:direction-start` sessionStorage timestamp and `location.assign(url)`. Without
+  `search` it only switches.
+- Auto-start (`src/entrypoints/boss/index.ts` `resumeDirectionStart`, beside
+  `resumeCityRotation`): takes + removes the `boss-helper:direction-start` marker (60 s TTL), waits
+  for `ctx.jobList` to fill (~60 s), reloads config/statistics (`confInit` + `updateStatistics`) and
+  calls `ctx.start('auto')` without `keepCity` (the URL already carries the pool's first city, so
+  city alignment no-ops). If both the direction marker and the city-rotation marker exist,
+  direction-start wins and discards the rotation marker; the shared resume flag keeps the
+  scheduler from auto-starting in the meantime.
+- Bumped to 0.8.0 (package.json + net-conf.json). No formData schema or migration change.

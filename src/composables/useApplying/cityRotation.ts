@@ -2,11 +2,12 @@ import type { CityOption, CityPool } from '@/types/formData'
 import { logger } from '@/utils/logger'
 
 export const cityRotationResumeKey = 'boss-helper:city-rotation-resume'
+export const directionStartKey = 'boss-helper:direction-start'
 
 /** 续跑标记有效期, 避免用户手动打开旧标签页时误触发 */
 const resumeTtl = 60 * 1000
 
-/** 页面重新加载后城市轮换续跑正在进行, 此时定时器不要同时自动开始 */
+/** 页面重新加载后城市轮换/方向开始续跑正在进行, 此时定时器不要同时自动开始 */
 let cityRotationResuming = false
 
 export function isCityRotationResuming(): boolean {
@@ -66,9 +67,7 @@ export function resolveCityPool(pools: CityPool[] | undefined, url: URL): CityPo
   }
   const defaultPool = candidates.find(
     (pool) =>
-      !(pool.keywords ?? [])
-        .map((keyword) => String(keyword).trim())
-        .filter(Boolean).length,
+      !(pool.keywords ?? []).map((keyword) => String(keyword).trim()).filter(Boolean).length,
   )
   return defaultPool ?? candidates[0]!
 }
@@ -87,6 +86,37 @@ export function takeCityRotationResume(): boolean {
   try {
     const at = Number(sessionStorage.getItem(cityRotationResumeKey))
     sessionStorage.removeItem(cityRotationResumeKey)
+    const valid = Number.isFinite(at) && at > 0 && Date.now() - at < resumeTtl
+    if (valid) cityRotationResuming = true
+    return valid
+  } catch {
+    return false
+  }
+}
+
+/** 丢弃城市轮换续跑标记, 不改动续跑进行中的状态 (方向开始优先时使用) */
+export function discardCityRotationResume() {
+  try {
+    sessionStorage.removeItem(cityRotationResumeKey)
+  } catch {
+    // ignore storage errors
+  }
+}
+
+/** 面板方向一键开始: 记录待自动开始标记 (页面跳转会销毁当前上下文) */
+export function saveDirectionStart() {
+  try {
+    sessionStorage.setItem(directionStartKey, String(Date.now()))
+  } catch (e) {
+    logger.warn('方向开始: 标记写入失败', e)
+  }
+}
+
+/** 取出并清除方向开始标记, 过期的标记不生效 */
+export function takeDirectionStart(): boolean {
+  try {
+    const at = Number(sessionStorage.getItem(directionStartKey))
+    sessionStorage.removeItem(directionStartKey)
     const valid = Number.isFinite(at) && at > 0 && Date.now() - at < resumeTtl
     if (valid) cityRotationResuming = true
     return valid

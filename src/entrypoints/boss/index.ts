@@ -5,7 +5,9 @@ import { appearanceConf } from '@/composables/conf'
 import { useConfigSections } from '@/composables/conf/sections'
 import {
   clearCityRotationResuming,
+  discardCityRotationResume,
   takeCityRotationResume,
+  takeDirectionStart,
 } from '@/composables/useApplying/cityRotation'
 import { startAutoScheduler } from '@/composables/useApplying/schedule'
 import type { WorkflowData } from '@/composables/useApplying/type'
@@ -530,6 +532,27 @@ async function resumeCityRotation(ctx: BossHelperCtx) {
   }
 }
 
+/** 面板方向一键开始跳转后: 等待岗位列表就绪, 再自动开始投递 (URL 已带城市, 无需 keepCity) */
+async function resumeDirectionStart(ctx: BossHelperCtx) {
+  if (!takeDirectionStart()) return
+  // 同时存在城市轮换标记时以方向开始为准
+  discardCityRotationResume()
+  try {
+    for (let i = 0; i < 120 && ctx.jobList.value.length === 0; i++) await delay(0.5)
+    if (!ctx.jobList.value.length) {
+      logger.warn('方向开始: 岗位列表为空, 未自动开始投递')
+      return
+    }
+    await ctx.conf.confInit()
+    await ctx.statistics.updateStatistics()
+    logger.info('方向开始: 岗位列表已就绪, 自动开始投递')
+    clearCityRotationResuming()
+    await ctx.start('auto')
+  } finally {
+    clearCityRotationResuming()
+  }
+}
+
 export default defineUnlistedScript(async () => {
   // hookChatSocket()
 
@@ -560,6 +583,7 @@ export default defineUnlistedScript(async () => {
   )
 
   await run(bossHelpCtx)
+  void resumeDirectionStart(bossHelpCtx)
   void resumeCityRotation(bossHelpCtx)
   startAutoScheduler(bossHelpCtx)
 })

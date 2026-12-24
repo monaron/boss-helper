@@ -20,7 +20,9 @@ import ProvidersPage from './pages/ProvidersPage.vue'
 
 const formDataPresetsKey = 'local:FormDataPreses'
 
-const formDataPresets = ref([{ label: '默认配置', value: 'default' }])
+const formDataPresets = ref<{ label: string; value: string; search?: string }[]>([
+  { label: '默认配置', value: 'default' },
+])
 
 async function initPresets() {
   formDataPresets.value = await counter.storageGet(formDataPresetsKey, [
