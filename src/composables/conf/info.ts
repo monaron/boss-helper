@@ -1,4 +1,16 @@
-import type { FormData } from '@/types/formData'
+import type { CityOption, FormData } from '@/types/formData'
+
+/** 默认城市列表, cityList 与默认岗位池共用 */
+const defaultCities: CityOption[] = [
+  { name: '广州', code: '101280100' },
+  { name: '深圳', code: '101280600' },
+  { name: '上海', code: '101020100' },
+  { name: '杭州', code: '101210100' },
+  { name: '北京', code: '101010100' },
+  { name: '成都', code: '101270100' },
+  { name: '武汉', code: '101200100' },
+  { name: '南京', code: '101190100' },
+]
 
 export const defaultFormData: FormData = {
   configLevel: 'beginner',
@@ -188,15 +200,9 @@ export const defaultFormData: FormData = {
   delayBreakMinS: 120,
   delayBreakMaxS: 300,
   cityRotation: false,
-  cityList: [
-    { name: '广州', code: '101280100' },
-    { name: '深圳', code: '101280600' },
-    { name: '上海', code: '101020100' },
-    { name: '杭州', code: '101210100' },
-    { name: '北京', code: '101010100' },
-    { name: '成都', code: '101270100' },
-    { name: '武汉', code: '101200100' },
-    { name: '南京', code: '101190100' },
+  cityList: defaultCities.map((city) => ({ ...city })),
+  cityPools: [
+    { name: '默认', keywords: [], cities: defaultCities.map((city) => ({ ...city })) },
   ],
   cityRejectThreshold: 8,
   scheduledStart: false,
@@ -205,5 +211,5 @@ export const defaultFormData: FormData = {
   autoRevive: true,
   autoReviveInterval: 20,
 
-  version: '20260718',
+  version: '20261224',
 }

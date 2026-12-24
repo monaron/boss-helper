@@ -308,7 +308,7 @@ export function useConfigSections() {
                   type: 'switch',
                   key: 'cityRotation',
                   label: '连续AI拒绝后轮换城市',
-                  help: '仅在启用AI筛选时生效: 连续 N 个岗位被AI筛选拒绝后, 保留 query/jobType/degree 等其余搜索条件, 只替换 city 跳转到城市列表中的下一个城市继续投递; 投递成功会重置计数, 达到每日上限或城市列表结束时停止',
+                  help: '仅在启用AI筛选时生效: 连续 N 个岗位被AI筛选拒绝后，保留 query/jobType/degree 等其余搜索条件，只替换 city 跳到当前匹配的岗位池中的下一个城市；池按 URL 的 query 参数关键词匹配，关键词全空的池为默认池；投递成功会重置计数，达到每日上限或池内城市用尽后停止',
                 },
                 {
                   type: 'inputNumber',
@@ -323,8 +323,8 @@ export function useConfigSections() {
                   },
                 },
                 {
-                  type: 'cityList',
-                  key: 'cityList',
+                  type: 'cityPools',
+                  key: 'cityPools',
                 },
               ],
             },

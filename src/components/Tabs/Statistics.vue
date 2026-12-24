@@ -11,6 +11,7 @@ import {
   normalizeScheduleDays,
   scheduleStateKey,
 } from '@/composables/useApplying/scheduleUtils'
+import { resolveCityPool } from '@/composables/useApplying/cityRotation'
 import type { ScheduleState } from '@/composables/useApplying/scheduleUtils'
 import { useHelper } from '@/composables/useHelper'
 import { useJobActions } from '@/composables/useJobActions'
@@ -27,6 +28,13 @@ const running = status.running
 const stopped = status.stopped
 const hasJobs = computed(() => helper.jobList.value.length > 0)
 const statsLoading = computed(() => !hasJobs.value && todayData.value.total === 0)
+const currentPoolName = computed(() => {
+  try {
+    return resolveCityPool(conf.formData.cityPools, new URL(location.href))?.name ?? ''
+  } catch {
+    return ''
+  }
+})
 
 const deliveryMode = computed(() => {
   const mode = helper.workflow?.lastMode.value
@@ -314,13 +322,20 @@ onMounted(() => {
             @update:model-value="(v) => updateFlag('activityFilter', v === true)"
           />
         </span>
-        <span data-help="连续 AI 筛选拒绝达到阈值后, 自动切换到城市列表中的下一个城市">
+        <span data-help="连续 AI 筛选拒绝达到阈值后, 自动切换到当前岗位池中的下一个城市">
           <USwitch
             :model-value="conf.formData.cityRotation"
             size="sm"
             label="城市轮换"
             @update:model-value="(v) => updateFlag('cityRotation', v === true)"
           />
+        </span>
+        <span
+          v-if="currentPoolName"
+          class="text-xs text-muted"
+          data-help="按当前 URL 的 query 参数匹配到的岗位池"
+        >
+          城市池: {{ currentPoolName }}
         </span>
         <span
           class="flex items-center gap-1.5 text-xs text-muted"

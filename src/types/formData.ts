@@ -19,6 +19,15 @@ export interface CityOption {
   code: string
 }
 
+export interface CityPool {
+  /** 池名称, 仅用于展示和日志 */
+  name: string
+  /** 匹配 URL query 参数的关键词; 全空表示默认池 */
+  keywords: string[]
+  /** 池内城市, 按顺序轮换 */
+  cities: CityOption[]
+}
+
 export interface FormData {
   configLevel: ConfigLevel
   company: FormDataSelect
@@ -75,8 +84,10 @@ export interface FormData {
   delayBreakMaxS: number
   /** 连续 AI 筛选拒绝达到阈值后轮换城市 */
   cityRotation: boolean
-  /** 轮换城市列表, 按顺序切换 */
+  /** 轮换城市列表, 按顺序切换 (已废弃, 请使用 cityPools) */
   cityList: CityOption[]
+  /** 岗位池: 按 URL query 关键词匹配的轮换城市池 */
+  cityPools: CityPool[]
   /** 连续 AI 筛选拒绝多少次后切换城市 */
   cityRejectThreshold: number
   /** 定时开始: 每天到点自动开始投递 */

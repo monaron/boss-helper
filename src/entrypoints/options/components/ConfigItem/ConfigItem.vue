@@ -8,6 +8,7 @@ import type { ConfigItem } from '@/composables/useHelper/type'
 
 import Address from './Address.vue'
 import CityList from './CityList.vue'
+import CityPools from './CityPools.vue'
 import CustomGreeting from './CustomGreeting.vue'
 import FormItem from './Form/FormItem.vue'
 import FormRange from './Form/FormRange.vue'
@@ -100,6 +101,7 @@ const exp = computed(() => {
     <UCheckbox v-model="conf.formData[item.key]" :label="item.label" />
   </span>
   <CityList v-else-if="item.type === 'cityList'" />
+  <CityPools v-else-if="item.type === 'cityPools'" />
   <ScheduledStart v-else-if="item.type === 'scheduledStart'" />
   <span
     v-else-if="item.type === 'checkbox-expire'"

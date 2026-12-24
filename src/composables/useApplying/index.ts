@@ -7,6 +7,7 @@ import type { HelperContext } from '../useHelper'
 import {
   isJobListUrl,
   nextCity,
+  resolveCityPool,
   saveCityRotationResume,
   startCityForUrl,
   withCity,
@@ -623,16 +624,22 @@ export async function useDeliveryWorkflow<C extends HelperContext<C, T, S>, T, S
         const url = new URL(location.href)
         if (!isJobListUrl(url)) {
           logger.warn('开始投递: 当前页面不是岗位列表, 跳过城市对齐')
-        } else if (!conf.cityList?.length) {
-          logger.warn('开始投递: 城市列表为空, 跳过城市对齐')
         } else {
-          const first = startCityForUrl(conf.cityList, url)
-          if (first) {
-            logger.info(`开始投递: 城市对齐到 ${first.name}(${first.code})`)
-            saveCityRotationResume()
-            stop()
-            location.assign(withCity(url, first.code))
-            return
+          const pool = resolveCityPool(conf.cityPools, url)
+          const cities = pool?.cities ?? []
+          if (!cities.length) {
+            logger.warn('开始投递: 城市列表为空, 跳过城市对齐')
+          } else {
+            const first = startCityForUrl(cities, url)
+            if (first) {
+              logger.info(
+                `开始投递: 城市对齐到 ${first.name}(${first.code})${pool?.name ? `(${pool.name})` : ''}`,
+              )
+              saveCityRotationResume()
+              stop()
+              location.assign(withCity(url, first.code))
+              return
+            }
           }
         }
       }
@@ -784,13 +791,16 @@ export async function useDeliveryWorkflow<C extends HelperContext<C, T, S>, T, S
       logger.warn('城市轮换: 当前页面不是岗位列表, 跳过轮换')
       return false
     }
-    const next = nextCity(conf.cityList, url.searchParams.get('city'))
+    const pool = resolveCityPool(conf.cityPools, url)
+    const next = nextCity(pool?.cities, url.searchParams.get('city'))
     if (!next) {
-      logger.warn('城市轮换: 城市列表已用尽, 结束本轮投递')
+      logger.warn(
+        `城市轮换: 城市列表已用尽${pool?.name ? `(${pool.name})` : ''}, 结束本轮投递`,
+      )
       return 'exhausted'
     }
     logger.info(
-      `城市轮换: 连续 ${aiRejectStreak} 个岗位被AI筛选拒绝, 切换到 ${next.name}(${next.code})`,
+      `城市轮换: 连续 ${aiRejectStreak} 个岗位被AI筛选拒绝, 切换到 ${next.name}(${next.code})${pool?.name ? `(${pool.name})` : ''}`,
     )
     aiRejectStreak = 0
     saveCityRotationResume()

@@ -215,3 +215,35 @@ One latent upstream bug fixed in passing: the repeated-job guard in
   管理 page inline create/rename input and one warning callout; narrow-width layout fixes
   (sticky 设置目录 select, compact footer); semantic Nuxt UI tokens and one copy pass.
 - Bumped to 0.6.0 (package.json + net-conf.json).
+
+## 9. 0.7.0 — 岗位池 (per-direction city pools)
+
+- New `CityPool` model (`src/types/formData.ts`): `{ name, keywords, cities }`, and
+  `FormData.cityPools: CityPool[]`. Legacy `cityList` stays in the type for backward
+  compatibility (deprecated, no longer read by the workflow).
+- Defaults (`src/composables/conf/info.ts`): one shared `defaultCities` const backs both
+  `cityList` and the default pool `{ name: '默认', keywords: [], cities }`; form version
+  bumped to `20261224`.
+- Migration (`src/composables/conf/index.ts`, `FROM_VERSION`): appends a `20261224` step that
+  creates `cityPools = [{ name: '默认', keywords: [], cities: from.cityList || default list }]`
+  when `cityPools` is missing or empty.
+- Matcher: `resolveCityPool(pools, url)` in `src/composables/useApplying/cityRotation.ts`
+  reads the URL `query` parameter (BOSS search keyword), lowercases it, and returns the first
+  pool whose non-empty keywords are a substring of it; otherwise the keyword-less default
+  pool; if no default pool exists, the first pool; `null` when no pool has a `cities` array.
+- Workflow (`src/composables/useApplying/index.ts`): start alignment, rotation
+  (`rotateCityAfterRejections`) and exhaustion now use the pool matched from the current URL
+  instead of `conf.cityList`; log lines include the pool name.
+- Config schema (`sections.ts`, `useHelper/type.ts`): 城市轮换 help text describes pools and
+  the config item is now `{ type: 'cityPools', key: 'cityPools' }` (old `cityList` type kept).
+- Options UI: new `ConfigItem/CityPools.vue` pool editor (pool name, comma-separated keywords
+  with a local draft so editing round-trips, 默认池 badge for keyword-less pools, per-pool city
+  rows, 添加城市 / 删除该池 (keeps ≥1 pool) / 添加池), registered in `ConfigItem.vue`.
+  `CityList.vue` remains for backward compatibility.
+- Panel (`src/components/Tabs/Statistics.vue`): shows 「城市池: <name>」 next to the 城市轮换
+  quick switch, resolved from the current URL.
+- Tests: `tests/cityPools.test.ts` (8 tests) covers keyword substring match, first-match order,
+  default-pool fallback, missing/blank query, no-default fallback and null/empty pools;
+  `vitest.config.ts` adds the `@` alias for tests. `node_modules/.bin/vitest run tests/` → 11
+  tests pass.
+- Bumped to 0.7.0 (package.json + net-conf.json).

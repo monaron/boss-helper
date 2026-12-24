@@ -1,6 +1,6 @@
 {
-  "version": "0.6.0",
-  "version_description": "UI polish + auto-revive/limit fixes",
+  "version": "0.7.0",
+  "version_description": "岗位池 — per-direction rotating city pools",
   "store": {
     "chrome": [
       "Chrome Store, 需要魔法，审核速度较慢",

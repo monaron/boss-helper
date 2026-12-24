@@ -1,4 +1,4 @@
-import type { CityOption } from '@/types/formData'
+import type { CityOption, CityPool } from '@/types/formData'
 import { logger } from '@/utils/logger'
 
 export const cityRotationResumeKey = 'boss-helper:city-rotation-resume'
@@ -45,6 +45,32 @@ export function startCityForUrl(list: CityOption[] | undefined, url: URL): CityO
   const first = list?.[0]
   if (!first) return null
   return url.searchParams.get('city') === first.code ? null : first
+}
+
+/**
+ * 按 URL 的 query 参数 (BOSS 搜索关键词) 匹配岗位池:
+ * 关键词 (去空格转小写, 忽略空串) 任一为 query 子串即命中, 按池顺序首个命中生效;
+ * 未命中或无 query 时回退到关键词全空的默认池, 没有默认池则取第一个池; 无可用池返回 null.
+ */
+export function resolveCityPool(pools: CityPool[] | undefined, url: URL): CityPool | null {
+  const candidates = (pools ?? []).filter((pool) => Array.isArray(pool.cities))
+  if (!candidates.length) return null
+  const q = (url.searchParams.get('query') ?? '').trim().toLowerCase()
+  if (q) {
+    for (const pool of candidates) {
+      const keywords = (pool.keywords ?? [])
+        .map((keyword) => String(keyword).trim().toLowerCase())
+        .filter(Boolean)
+      if (keywords.some((keyword) => q.includes(keyword))) return pool
+    }
+  }
+  const defaultPool = candidates.find(
+    (pool) =>
+      !(pool.keywords ?? [])
+        .map((keyword) => String(keyword).trim())
+        .filter(Boolean).length,
+  )
+  return defaultPool ?? candidates[0]!
 }
 
 /** 记录一次待续跑的城市轮换(页面跳转会销毁当前上下文) */

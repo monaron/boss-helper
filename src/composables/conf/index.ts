@@ -136,6 +136,19 @@ const FROM_VERSION: [string, (from: Partial<FormData>) => Partial<FormData>][] =
       return from
     },
   ],
+  [
+    '20261224',
+    (from) => {
+      if (!Array.isArray(from.cityPools) || !from.cityPools.length) {
+        const cities =
+          Array.isArray(from.cityList) && from.cityList.length
+            ? from.cityList
+            : defaultFormData.cityList
+        from.cityPools = [{ name: '默认', keywords: [], cities }]
+      }
+      return from
+    },
+  ],
 ]
 
 export const useConf = () => {
