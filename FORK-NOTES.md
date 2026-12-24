@@ -247,3 +247,16 @@ One latent upstream bug fixed in passing: the repeated-job guard in
   `vitest.config.ts` adds the `@` alias for tests. `node_modules/.bin/vitest run tests/` → 11
   tests pass.
 - Bumped to 0.7.0 (package.json + net-conf.json).
+
+## 10. 0.7.1 — 岗位池 drag & drop
+
+- `ConfigItem/CityPools.vue`: each city row gained an `i-lucide-grip-vertical` drag handle
+  (`draggable="true"`), using native HTML5 drag & drop with no new dependencies. `dragstart`
+  records `{ poolIndex, cityIndex }` in component state and `dataTransfer` (`text/plain`, so
+  Firefox starts the drag); pool cards and city rows are drop targets with hover highlights.
+  Dropping on a city row inserts at that row's index (reorders within the same pool, including
+  the shifted index when moving down); dropping on card whitespace appends. Arrays are spliced
+  in place so the config stays reactive; the inputs, 删除 / 添加城市, 删除该池 (keeps ≥1 pool)
+  and 添加池 behave as before. A muted hint 「可拖动城市行在池之间移动或排序」 sits under the
+  pool list.
+- Bumped to 0.7.1 (package.json + net-conf.json).
