@@ -1,6 +1,6 @@
 {
-  "version": "0.5.10",
-  "version_description": "Scheduled start, auto revive, strict today-active filter, delivery limit 135",
+  "version": "0.5.11",
+  "version_description": "AI filtering accepts a simple yes/no/unknown verdict response",
   "store": {
     "chrome": [
       "Chrome Store, 需要魔法，审核速度较慢",

@@ -147,6 +147,25 @@ future request path is documented to floor at 30 s + jitter).
 - Default `deliveryLimit` is now `135`; the strict today-only activity filter is unchanged.
 - Bumped to 0.5.10 (package.json + net-conf.json).
 
+## 7. AI 筛选 binary/ternary verdict response
+
+`parseFiltering` (`src/composables/useApplying/utils.ts`) and the `AI筛选` task handler
+(`src/composables/useApplying/handles.ts`).
+
+The AI filter response may now be a simple verdict object:
+
+```json
+{ "result": "yes" | "no" | "unknown" }
+```
+
+When the parsed response has a string `result` field (trimmed, case-insensitive; any other value
+is treated as `unknown`), `parseFiltering` returns `verdict: 'yes' | 'no' | 'unknown'`, sets
+`message` to `AI筛选结果: <verdict>`, and leaves `data.negative` / `data.positive` empty. The
+handler passes the job on `yes` and skips it on `no` and `unknown` (`unknown` = cannot judge,
+treated as no). Responses without `result` keep the original `positive` / `negative` scoring and
+`aiFiltering.score` threshold unchanged. No prompt templates, config keys or UI were changed.
+Bumped to 0.5.11 (package.json + net-conf.json).
+
 ## Build
 
 The repo ships a bun lockfile; a `pnpm-workspace.yaml` was added so `pnpm install` / `pnpm build`

@@ -331,7 +331,12 @@ export class TaskRegistry<C extends HelperContext<C, T, S>, T, S = {}> {
       }
       return async (ctx, data) => {
         const content = await ctx.helper.chatModel.chat('filtering', data).then((r) => r.text)
-        const { message, rating } = parseFiltering(content)
+        const { message, rating, verdict } = parseFiltering(content)
+        if (verdict) {
+          // Verdict format: only "yes" passes; "no" and "unknown" skip.
+          if (verdict === 'yes') return
+          return taskResult.skip(message)
+        }
         if (rating < (ctx.helper.conf.formData.aiFiltering.score ?? 10)) {
           return taskResult.skip(message)
         }

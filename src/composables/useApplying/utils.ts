@@ -91,6 +91,8 @@ export function parseGreeting(content: string, json = true): GreetingResult {
   }
 }
 
+export type FilteringVerdict = 'yes' | 'no' | 'unknown'
+
 export function parseFiltering(content: string) {
   interface Item {
     reason: string
@@ -99,7 +101,22 @@ export function parseFiltering(content: string) {
   const res = parseGptJson<{
     negative: Item[]
     positive: Item[]
+    result?: string
   }>(content)
+
+  // New verdict format: {"result": "yes" | "no" | "unknown"}
+  if (typeof res?.result === 'string') {
+    const raw = res.result.trim().toLowerCase()
+    const verdict: FilteringVerdict =
+      raw === 'yes' || raw === 'no' || raw === 'unknown' ? raw : 'unknown'
+    const rating = verdict === 'yes' ? 1 : 0
+    const message = `AI筛选结果: ${verdict}`
+    const data = {
+      negative: { score: 0, reason: '' },
+      positive: { score: 0, reason: '' },
+    }
+    return { res, message, rating, data, verdict }
+  }
 
   const hand = (acc: { score: number; reason: string }, curr: Item) => ({
     score: acc.score + Math.abs(curr.score),
@@ -114,5 +131,5 @@ export function parseFiltering(content: string) {
 
   const message = `分数${rating}\n消极:${data?.negative?.reason}\n\n积极:${data?.positive?.reason}`
 
-  return { res, message, rating, data }
+  return { res, message, rating, data, verdict: undefined as FilteringVerdict | undefined }
 }
