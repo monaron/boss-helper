@@ -185,7 +185,7 @@ function create() {
       <div class="space-y-5">
         <UFormField>
           <template #label>
-            <span :style="{ background: createColor }" class="size-2"></span>
+            <span :style="{ background: createColor }" class="inline-block size-2 rounded-full"></span>
             <span>配置名称</span></template
           >
           <UInput v-model="createName" class="w-full" />
@@ -197,8 +197,8 @@ function create() {
     <template #footer>
       <div class="flex justify-end gap-2">
         <UButton color="neutral" variant="outline" @click="show = false"> 取消 </UButton>
-        <UButton color="neutral" @click="testShow = true"> 测试 </UButton>
-        <UButton @click="create"> 应用到列表 </UButton>
+        <UButton color="neutral" variant="outline" @click="testShow = true"> 测试 </UButton>
+        <UButton color="primary" variant="solid" @click="create"> 应用到列表 </UButton>
       </div>
     </template>
   </UModal>
@@ -211,7 +211,14 @@ function create() {
     <template #body>
       <UFieldGroup class="mb-4">
         <template v-for="(example, key) in testExample" :key="key">
-          <UButton v-for="(item, index) in example" :key="key + index" @click="testIn = item">
+          <UButton
+            v-for="(item, index) in example"
+            :key="key + index"
+            color="neutral"
+            variant="outline"
+            size="xs"
+            @click="testIn = item"
+          >
             {{ key }}
             {{ index + 1 }}
           </UButton>
@@ -226,7 +233,7 @@ function create() {
     <template #footer>
       <div class="flex justify-end gap-2">
         <UButton color="neutral" variant="outline" @click="testShow = false"> 返回 </UButton>
-        <UButton @click="test"> 请求 </UButton>
+        <UButton color="primary" variant="solid" @click="test"> 请求 </UButton>
       </div>
     </template>
   </USlideover>

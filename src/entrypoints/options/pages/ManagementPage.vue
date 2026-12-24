@@ -1,6 +1,9 @@
 <script setup lang="ts">
+import { ref } from 'vue'
+
 import { useConf } from '@/composables/conf'
 import { useAccounts } from '@/composables/useAccounts'
+import type { Account } from '@/composables/useAccounts'
 import { counter } from '@/message'
 import { jsonClone } from '@/utils/deepmerge'
 
@@ -22,15 +25,23 @@ const {
 } = useAccounts()
 const toast = useToast()
 const presetsKey = 'local:FormDataPreses'
+const accountsKey = 'local:HelperAccounts'
+
+const newPresetName = ref('')
+const newAccountName = ref('')
+const editingPreset = ref<string | null>(null)
+const editingAccount = ref<string | null>(null)
+const renameValue = ref('')
 
 async function createPreset() {
-  const label = window.prompt('新预设名称')?.trim()
+  const label = newPresetName.value.trim()
   if (!label) return
   await props.manage(async () => {
     const presets = [...formDataPresets.value, { label, value: Date.now().toString() }]
     await counter.storageSet(presetsKey, jsonClone(presets))
     formDataPresets.value = presets
-    toast.add({ title: '预设创建成功', color: 'success' })
+    newPresetName.value = ''
+    toast.add({ title: '预设已创建', color: 'success' })
   }, false)
 }
 
@@ -50,15 +61,65 @@ async function deletePreset(value: string, label: string) {
   })
 }
 
+function startRenamePreset(preset: { label: string; value: string }) {
+  editingAccount.value = null
+  editingPreset.value = preset.value
+  renameValue.value = preset.label
+}
+
+async function savePresetRename(preset: { label: string; value: string }) {
+  const label = renameValue.value.trim()
+  if (!label || label === preset.label) {
+    cancelRename()
+    return
+  }
+  await props.manage(async () => {
+    const presets = formDataPresets.value.map((item) =>
+      item.value === preset.value ? { ...item, label } : item,
+    )
+    await counter.storageSet(presetsKey, jsonClone(presets))
+    formDataPresets.value = presets
+    toast.add({ title: '预设已重命名', color: 'success' })
+  }, false)
+  cancelRename()
+}
+
 async function createAccount() {
-  const label = window.prompt('新账号名称')?.trim()
+  const label = newAccountName.value.trim()
   if (!label) return
   await props.manage(() => addAccount(label, conf.formDataPreset.value))
+  newAccountName.value = ''
 }
 
 async function deleteAccount(value: string, label: string) {
   if (value === 'default' || !window.confirm(`确定删除账号“${label}”？`)) return
   await props.manage(() => removeAccount(value))
+}
+
+function startRenameAccount(account: Account) {
+  editingPreset.value = null
+  editingAccount.value = account.value
+  renameValue.value = account.label
+}
+
+async function saveAccountRename(account: Account) {
+  const label = renameValue.value.trim()
+  if (!label || label === account.label) {
+    cancelRename()
+    return
+  }
+  await props.manage(async () => {
+    account.label = label
+    await counter.storageSet(accountsKey, jsonClone(accounts.value))
+    toast.add({ title: '账号已重命名', color: 'success' })
+  }, false)
+  cancelRename()
+}
+
+function cancelRename() {
+  editingPreset.value = null
+  editingAccount.value = null
+  renameValue.value = ''
 }
 
 async function setDefaultPreset(value: string, preset: string) {
@@ -69,15 +130,36 @@ async function setDefaultPreset(value: string, preset: string) {
 
 <template>
   <div class="space-y-5">
-    <p class="text-sm text-muted">
-      管理操作即时保存；默认预设和默认账号不可删除。
-      <br /><br />不可多账号同时运行!!<br />不可多账号同时运行!!
-    </p>
+    <UAlert
+      color="warning"
+      variant="soft"
+      icon="i-lucide-triangle-alert"
+      title="不可多账号同时运行"
+      description="管理操作即时保存；默认预设和默认账号不可删除。同一时间只运行一个账号，切换账号前请先停止投递。"
+    />
     <UCard>
       <template #header>
-        <div class="flex items-center justify-between gap-3">
-          <h2 class="font-semibold text-xl">预设管理</h2>
-          <UButton label="创建预设" icon="i-lucide-plus" :disabled="busy" @click="createPreset()" />
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h2 class="font-semibold">预设管理</h2>
+          <form class="flex items-center gap-2" @submit.prevent="createPreset">
+            <UInput
+              v-model="newPresetName"
+              placeholder="新预设名称"
+              size="sm"
+              class="w-44"
+              aria-label="新预设名称"
+              :disabled="busy"
+            />
+            <UButton
+              type="submit"
+              label="创建预设"
+              icon="i-lucide-plus"
+              color="primary"
+              variant="solid"
+              size="sm"
+              :disabled="busy || !newPresetName.trim()"
+            />
+          </form>
         </div>
       </template>
       <div class="divide-y divide-default">
@@ -86,27 +168,81 @@ async function setDefaultPreset(value: string, preset: string) {
           :key="preset.value"
           class="flex items-center justify-between gap-3 py-3"
         >
-          <span class="min-w-0 wrap-break-words">{{ preset.label }}</span>
-          <UButton
-            label="删除"
-            color="error"
-            variant="ghost"
-            :disabled="busy || preset.value === 'default'"
-            @click="deletePreset(preset.value, preset.label)"
-          />
+          <div v-if="editingPreset === preset.value" class="flex min-w-0 flex-1 items-center gap-2">
+            <UInput
+              v-model="renameValue"
+              size="sm"
+              class="min-w-0 flex-1"
+              aria-label="预设名称"
+              :disabled="busy"
+              @keydown.enter.prevent="savePresetRename(preset)"
+              @keydown.esc="cancelRename"
+            />
+            <UButton
+              label="保存"
+              size="sm"
+              color="primary"
+              variant="solid"
+              :disabled="busy || !renameValue.trim()"
+              @click="savePresetRename(preset)"
+            />
+            <UButton
+              label="取消"
+              size="sm"
+              color="neutral"
+              variant="outline"
+              :disabled="busy"
+              @click="cancelRename"
+            />
+          </div>
+          <template v-else>
+            <span class="min-w-0 flex-1 wrap-break-word">{{ preset.label }}</span>
+            <UTooltip text="重命名">
+              <UButton
+                icon="i-lucide-pencil"
+                color="neutral"
+                variant="ghost"
+                size="xs"
+                square
+                aria-label="重命名预设"
+                :disabled="busy"
+                @click="startRenamePreset(preset)"
+              />
+            </UTooltip>
+            <UButton
+              label="删除"
+              color="error"
+              variant="ghost"
+              :disabled="busy || preset.value === 'default'"
+              @click="deletePreset(preset.value, preset.label)"
+            />
+          </template>
         </div>
       </div>
     </UCard>
     <UCard>
       <template #header>
-        <div class="flex items-center justify-between gap-3">
-          <h2 class="font-semibold text-xl">账号管理</h2>
-          <UButton
-            label="创建账号"
-            icon="i-lucide-plus"
-            :disabled="busy"
-            @click="createAccount()"
-          />
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h2 class="font-semibold">账号管理</h2>
+          <form class="flex items-center gap-2" @submit.prevent="createAccount">
+            <UInput
+              v-model="newAccountName"
+              placeholder="新账号名称"
+              size="sm"
+              class="w-44"
+              aria-label="新账号名称"
+              :disabled="busy"
+            />
+            <UButton
+              type="submit"
+              label="创建账号"
+              icon="i-lucide-plus"
+              color="primary"
+              variant="solid"
+              size="sm"
+              :disabled="busy || !newAccountName.trim()"
+            />
+          </form>
         </div>
       </template>
       <div class="divide-y divide-default">
@@ -115,25 +251,68 @@ async function setDefaultPreset(value: string, preset: string) {
           :key="account.value"
           class="flex flex-wrap items-center gap-3 py-3"
         >
-          <span class="min-w-0 flex-1 wrap-break-wor">{{ account.label }}</span>
-          <UBadge v-if="account.value === activeAccount" color="neutral" variant="soft"
-            >当前账号</UBadge
-          >
-          <USelect
-            :model-value="account.preset"
-            :items="formDataPresets"
-            :aria-label="`${account.label}的默认预设`"
-            :disabled="busy"
-            class="w-48"
-            @update:model-value="setDefaultPreset(account.value, $event)"
-          />
-          <UButton
-            label="删除"
-            color="error"
-            variant="ghost"
-            :disabled="busy || account.value === 'default'"
-            @click="deleteAccount(account.value, account.label)"
-          />
+          <template v-if="editingAccount === account.value">
+            <div class="flex min-w-0 flex-1 items-center gap-2">
+              <UInput
+                v-model="renameValue"
+                size="sm"
+                class="min-w-0 flex-1"
+                aria-label="账号名称"
+                :disabled="busy"
+                @keydown.enter.prevent="saveAccountRename(account)"
+                @keydown.esc="cancelRename"
+              />
+              <UButton
+                label="保存"
+                size="sm"
+                color="primary"
+                variant="solid"
+                :disabled="busy || !renameValue.trim()"
+                @click="saveAccountRename(account)"
+              />
+              <UButton
+                label="取消"
+                size="sm"
+                color="neutral"
+                variant="outline"
+                :disabled="busy"
+                @click="cancelRename"
+              />
+            </div>
+          </template>
+          <template v-else>
+            <span class="min-w-0 flex-1 wrap-break-word">{{ account.label }}</span>
+            <UBadge v-if="account.value === activeAccount" color="neutral" variant="soft"
+              >当前账号</UBadge
+            >
+            <USelect
+              :model-value="account.preset"
+              :items="formDataPresets"
+              :aria-label="`${account.label}的默认预设`"
+              :disabled="busy"
+              class="w-48"
+              @update:model-value="setDefaultPreset(account.value, $event)"
+            />
+            <UTooltip text="重命名">
+              <UButton
+                icon="i-lucide-pencil"
+                color="neutral"
+                variant="ghost"
+                size="xs"
+                square
+                aria-label="重命名账号"
+                :disabled="busy"
+                @click="startRenameAccount(account)"
+              />
+            </UTooltip>
+            <UButton
+              label="删除"
+              color="error"
+              variant="ghost"
+              :disabled="busy || account.value === 'default'"
+              @click="deleteAccount(account.value, account.label)"
+            />
+          </template>
         </div>
       </div>
     </UCard>

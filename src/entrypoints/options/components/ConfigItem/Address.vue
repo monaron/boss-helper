@@ -46,8 +46,8 @@ function gotoAmapDevSetting() {
       :actions="[
         {
           label: '前往创建',
-          color: 'primary',
-          variant: 'subtle',
+          color: 'neutral',
+          variant: 'outline',
           onClick: gotoAmapDevSetting,
         },
       ]"
@@ -88,11 +88,13 @@ function gotoAmapDevSetting() {
         <UFieldGroup>
           <UInput v-model="conf.formData.amap.origins" :disabled="amapGeocodeLoading" />
           <UButton
-            color="primary"
+            color="neutral"
+            variant="outline"
             :loading="amapGeocodeLoading"
             @click="amapGeocodeHandler()"
             icon="solar:magnifer-bug-outline"
             title="根据完整地址获取经纬度"
+            aria-label="根据完整地址获取经纬度"
           >
           </UButton>
         </UFieldGroup>

@@ -25,6 +25,11 @@ export interface AutoReviveState {
   success?: number
 }
 
+/** 今日成功投递数是否已达每日投递上限 */
+export function hasReachedDailyLimit(success: number, limit: number): boolean {
+  return success >= limit
+}
+
 export function parseScheduleTime(value: unknown): { hours: number; minutes: number } | null {
   const text =
     typeof value === 'string' ? value.trim() : typeof value === 'number' ? String(value).trim() : ''

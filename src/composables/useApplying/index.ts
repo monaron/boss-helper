@@ -15,7 +15,12 @@ import { isDailyLimitError } from './deliverError'
 import { DependencyMissingError } from './handles'
 import { breakDelay, breakEvery, jitterDelay } from './pacing'
 import type { AutoReviveState } from './schedule'
-import { autoReviveKey, clearAutoRevivePending, saveAutoRevivePending } from './schedule'
+import {
+  autoReviveKey,
+  clearAutoRevivePending,
+  hasReachedDailyLimit,
+  saveAutoRevivePending,
+} from './schedule'
 import type {
   Handler,
   Task,
@@ -703,10 +708,19 @@ export async function useDeliveryWorkflow<C extends HelperContext<C, T, S>, T, S
           )
           if (helper.statistics.todayData.value.success > successBefore) deliveredSinceBreak++
           if (isStop()) break
-          if (mode === 'auto' && rotateCityAfterRejections()) return
+          if (mode === 'auto') {
+            const rotation = rotateCityAfterRejections()
+            if (rotation === 'rotated') return
+            if (rotation === 'exhausted') {
+              // 城市列表已用尽: 按岗位池耗尽处理, 不调用 stop(), 由后续安排自动复活
+              exhausted = true
+              break
+            }
+          }
           await waitDeliveryPacing()
         }
         if (isStop()) break
+        if (exhausted) break
         if (
           mode === 'auto' &&
           helper.statistics.todayData.value.success >= helper.conf.formData.deliveryLimit.value
@@ -749,14 +763,22 @@ export async function useDeliveryWorkflow<C extends HelperContext<C, T, S>, T, S
 
   /**
    * 连续 AI 拒绝达到阈值时轮换城市: 停止当前运行, 只替换 URL 的 city 参数后跳转,
-   * 由页面重新加载后的续跑逻辑继续投递. 返回 true 表示已停止本次运行.
+   * 由页面重新加载后的续跑逻辑继续投递.
+   * 返回 'rotated' 表示已跳转到下一个城市; 'exhausted' 表示城市列表已用尽,
+   * 本次运行按岗位池耗尽处理(不 stop, 交由 executeAll 安排自动复活); false 表示无需轮换.
    */
-  const rotateCityAfterRejections = () => {
+  const rotateCityAfterRejections = (): 'rotated' | 'exhausted' | false => {
     const conf = helper.conf.formData
     if (!conf.cityRotation) return false
     const threshold = Math.max(1, Math.floor(Number(conf.cityRejectThreshold) || 1))
     if (aiRejectStreak < threshold) return false
-    if (helper.statistics.todayData.value.success >= conf.deliveryLimit.value) return false
+    if (
+      hasReachedDailyLimit(
+        helper.statistics.todayData.value.success,
+        Number(conf.deliveryLimit?.value ?? 0),
+      )
+    )
+      return false
     const url = new URL(location.href)
     if (!isJobListUrl(url)) {
       logger.warn('城市轮换: 当前页面不是岗位列表, 跳过轮换')
@@ -764,9 +786,8 @@ export async function useDeliveryWorkflow<C extends HelperContext<C, T, S>, T, S
     }
     const next = nextCity(conf.cityList, url.searchParams.get('city'))
     if (!next) {
-      logger.warn('城市轮换: 城市列表已用尽, 停止投递')
-      stop()
-      return true
+      logger.warn('城市轮换: 城市列表已用尽, 结束本轮投递')
+      return 'exhausted'
     }
     logger.info(
       `城市轮换: 连续 ${aiRejectStreak} 个岗位被AI筛选拒绝, 切换到 ${next.name}(${next.code})`,
@@ -775,7 +796,7 @@ export async function useDeliveryWorkflow<C extends HelperContext<C, T, S>, T, S
     saveCityRotationResume()
     stop()
     location.assign(withCity(url, next.code))
-    return true
+    return 'rotated'
   }
 
   const reset = () => {

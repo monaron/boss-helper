@@ -80,7 +80,8 @@ export const defaultFormData: FormData = {
     value: true,
   },
   useCache: {
-    value: false,
+    // 默认开启岗位结果缓存: 刷新页面或自动复活后复用已筛选/已拒绝结果, 避免重复调用 AI 筛选
+    value: true,
     expire: 7 * 24 * 60 * 60 * 1000,
   },
   aiGreeting: {

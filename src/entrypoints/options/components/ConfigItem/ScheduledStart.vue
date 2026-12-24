@@ -121,14 +121,14 @@ async function disableSchedule() {
       </UFormField>
       <UButton
         label="关闭定时"
-        color="warning"
+        color="neutral"
         variant="outline"
         size="sm"
         @click="disableSchedule"
       />
     </div>
     <div class="text-sm" data-help="定时开始当前状态">
-      状态：<span :class="expired ? 'text-error' : enabled ? 'text-success' : 'text-muted'">{{
+      状态：<span :class="expired ? 'text-error' : enabled ? 'text-primary' : 'text-muted'">{{
         stateText
       }}</span>
     </div>

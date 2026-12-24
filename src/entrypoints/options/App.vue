@@ -1,8 +1,8 @@
 <script setup lang="ts">
+import type { DropdownMenuItem, SelectItem } from '@nuxt/ui'
 import { useResizeObserver } from '@vueuse/core'
-import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 
-import Alert from '@/components/Alert.vue'
 import { useConf } from '@/composables/conf'
 import { useConfigSections } from '@/composables/conf/sections'
 import { HelperKey } from '@/composables/useHelper'
@@ -39,6 +39,20 @@ const conf = useConf()
 const model = useModel()
 const schema = useConfigSections()
 const sections = computed(() => schema.value[1].filter((item) => item !== false))
+const sectionIcons: Record<string, string> = {
+  basic: 'i-lucide-sliders-horizontal',
+  filter: 'i-lucide-filter',
+  greetings: 'i-lucide-message-square-text',
+  address: 'i-lucide-map-pin',
+  delay: 'i-lucide-timer',
+  city: 'i-lucide-map',
+  schedule: 'i-lucide-calendar-clock',
+  revive: 'i-lucide-refresh-cw',
+}
+function sectionIcon(value: string) {
+  return sectionIcons[value] ?? 'i-lucide-circle-dot'
+}
+
 const helpText = ref('悬浮或聚焦配置项，即可在这里查看说明。')
 const hoveredHelp = ref('')
 const focusedHelp = ref('')
@@ -68,10 +82,12 @@ const activeSection = ref('basic')
 const ready = ref(false)
 const busy = ref(false)
 const error = ref('')
+const errorSource = ref<(() => Promise<void> | void) | null>(null)
 const baseline = ref('')
 const modelBaseline = ref('')
 const aiEditor = ref<InstanceType<typeof AIPage>>()
 const revision = ref(0)
+let observerLockUntil = 0
 const snapshot = () => JSON.stringify(conf.formData)
 const modelSnapshot = () => JSON.stringify(model.modelData.value)
 const dirty = computed(
@@ -81,6 +97,29 @@ const dirty = computed(
       modelSnapshot() !== modelBaseline.value ||
       aiEditor.value?.isDirty),
 )
+
+const activeNav = computed(() =>
+  page.value === 'general' ? `general:${activeSection.value}` : page.value,
+)
+const mobileNavItems = computed<SelectItem[]>(() => [
+  { type: 'label', label: '常规设置' },
+  { label: '基础设置', value: 'general:basic', icon: sectionIcon('basic') },
+  ...sections.value.map((section) => ({
+    label: section.label,
+    value: `general:${section.value}`,
+    icon: sectionIcon(section.value),
+  })),
+  { type: 'separator' },
+  { label: '缓存管理', value: 'cache', icon: 'i-lucide-database' },
+  { label: 'AI 配置', value: 'ai', icon: 'i-lucide-sparkles' },
+  { label: 'AI 模型配置', value: 'providers', icon: 'i-lucide-server' },
+  { label: '飞书多维表格集成', value: 'feishu', icon: 'i-lucide-table-properties' },
+  { label: '预设/账号管理', value: 'management', icon: 'i-lucide-settings' },
+])
+const footerMenuItems: DropdownMenuItem[] = [
+  { label: '重载', icon: 'i-lucide-rotate-cw', onSelect: () => void reload() },
+  { label: '推荐配置', icon: 'i-lucide-wand-sparkles', onSelect: () => conf.confRecommend() },
+]
 
 // Configuration components expect a helper, but options has no website session or jobs.
 const context = {
@@ -109,13 +148,28 @@ async function run(action: () => Promise<void> | void) {
   if (busy.value) return
   busy.value = true
   error.value = ''
+  errorSource.value = action
   try {
     await action()
   } catch (e) {
-    error.value = String(e)
+    error.value = e instanceof Error ? e.message : String(e)
   } finally {
     busy.value = false
   }
+}
+
+const errorSummary = computed(() => {
+  const raw = error.value
+  if (!raw) return ''
+  if (/quota/i.test(raw)) return '本地存储空间不足，无法完成当前操作。请清理缓存后重试。'
+  if (/network|fetch|timeout|abort/i.test(raw)) return '无法连接到所需服务，请检查网络后重试。'
+  if (/json|syntax/i.test(raw)) return '文件内容不是有效的配置 JSON，请检查文件后重试。'
+  if (!ready.value) return '配置加载失败，未能读取扩展本地存储中的配置。请检查扩展权限后重试。'
+  return '操作未完成，请稍后重试。'
+})
+function retry() {
+  const action = errorSource.value
+  if (action) void run(action)
 }
 
 async function initialize() {
@@ -136,7 +190,7 @@ async function save() {
     toast.add({
       title: '配置与模型已保存',
       color: 'success',
-      description: '回到投递页面记得手动刷新, 避免配置不同步',
+      description: '回到投递页面后请手动刷新，避免配置不同步。',
     })
   })
 }
@@ -171,6 +225,7 @@ async function manage(action: () => Promise<unknown> | unknown, reload = true) {
 }
 async function navigate(value: string | undefined) {
   if (!value) return
+  observerLockUntil = performance.now() + 800
   page.value = 'general'
   activeSection.value = value
   await nextTick()
@@ -178,6 +233,55 @@ async function navigate(value: string | undefined) {
     .getElementById(`section-${value}`)
     ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
+function onMobileNav(value: unknown) {
+  if (typeof value !== 'string' || !value) return
+  if (value.startsWith('general:')) {
+    void navigate(value.slice('general:'.length))
+    return
+  }
+  page.value = value
+  window.scrollTo({ top: 0, behavior: 'smooth' })
+}
+
+let sectionObserver: IntersectionObserver | undefined
+const intersectingSections = new Map<string, number>()
+function stopSectionObserver() {
+  sectionObserver?.disconnect()
+  sectionObserver = undefined
+  intersectingSections.clear()
+}
+function observeSections() {
+  stopSectionObserver()
+  if (page.value !== 'general' || !ready.value || typeof IntersectionObserver === 'undefined')
+    return
+  const elements = Array.from(
+    document.querySelectorAll<HTMLElement>('.options-main [id^="section-"]'),
+  )
+  if (!elements.length) return
+  const offset = headerHeight.value + 32
+  sectionObserver = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        const value = entry.target.id.replace(/^section-/, '')
+        if (entry.isIntersecting) intersectingSections.set(value, entry.boundingClientRect.top)
+        else intersectingSections.delete(value)
+      }
+      if (!intersectingSections.size) return
+      if (performance.now() < observerLockUntil) return
+      const [closest] = [...intersectingSections.entries()].sort(
+        (a, b) => Math.abs(a[1] - offset) - Math.abs(b[1] - offset),
+      )
+      if (closest && closest[0] !== activeSection.value) activeSection.value = closest[0]
+    },
+    { root: null, rootMargin: `-${offset}px 0px -55% 0px`, threshold: 0 },
+  )
+  for (const element of elements) sectionObserver.observe(element)
+}
+watch([page, ready, revision], async () => {
+  await nextTick()
+  observeSections()
+})
+
 function beforeUnload(event: BeforeUnloadEvent) {
   if (!dirty.value) return
   event.preventDefault()
@@ -187,7 +291,10 @@ onMounted(() => {
   window.addEventListener('beforeunload', beforeUnload)
   void run(initialize)
 })
-onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
+onBeforeUnmount(() => {
+  window.removeEventListener('beforeunload', beforeUnload)
+  stopSectionObserver()
+})
 </script>
 
 <template>
@@ -212,99 +319,184 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
         <div
           class="header-help mx-auto mt-2 max-w-240 text-sm text-muted"
           role="note"
-          aria-label="配置帮助"
+          aria-label="设置帮助"
         >
-          <span class="font-medium text-default">配置帮助：</span>
+          <span class="font-medium text-default">设置帮助：</span>
           <span class="wrap-break-word text-wrap">{{ helpText }}</span>
         </div>
       </header>
       <div class="options-layout">
-        <aside class="options-sidebar space-y-5">
-          <div class="space-y-2 flex flex-col">
-            <USelect
-              :model-value="conf.formDataPreset.value"
-              :items="formDataPresets"
-              :disabled="!ready || busy"
-              class="w-full"
-              @update:model-value="switchPreset"
-            />
-            <UButton
-              label="预设/账号管理"
-              icon="i-lucide-settings"
-              :variant="page === 'management' ? 'soft' : 'outline'"
-              block
-              :disabled="!ready || busy"
-              @click="page = 'management'"
-            />
+        <div
+          class="options-mobile-nav sticky z-10 bg-default/95 py-2 backdrop-blur md:hidden"
+          :style="{ top: `${headerHeight}px` }"
+        >
+          <USelect
+            :model-value="activeNav"
+            :items="mobileNavItems"
+            aria-label="设置目录"
+            class="w-full"
+            @update:model-value="onMobileNav"
+          />
+        </div>
+        <aside class="options-sidebar">
+          <div class="options-sidebar-pinned space-y-3">
+            <div class="flex flex-col gap-2">
+              <USelect
+                :model-value="conf.formDataPreset.value"
+                :items="formDataPresets"
+                :disabled="!ready || busy"
+                class="w-full"
+                aria-label="当前预设"
+                @update:model-value="switchPreset"
+              />
+              <UButton
+                label="预设/账号管理"
+                icon="i-lucide-settings"
+                :color="page === 'management' ? 'primary' : 'neutral'"
+                :variant="page === 'management' ? 'soft' : 'outline'"
+                block
+                class="justify-start"
+                :disabled="!ready || busy"
+                @click="page = 'management'"
+              />
+            </div>
+            <div class="space-y-1.5">
+              <p class="px-2 text-xs font-medium text-muted">数据</p>
+              <div class="flex flex-col gap-1">
+                <UButton
+                  label="导入全部配置"
+                  icon="i-lucide-upload"
+                  color="neutral"
+                  variant="outline"
+                  block
+                  class="justify-start"
+                  :disabled="!ready || busy"
+                  @click="run(conf.confImport)"
+                />
+                <UButton
+                  label="导出全部配置"
+                  icon="i-lucide-download"
+                  color="neutral"
+                  variant="outline"
+                  block
+                  class="justify-start"
+                  :disabled="!ready || busy"
+                  @click="exportJson(JSON.parse(snapshot()), 'BossHelper配置')"
+                />
+              </div>
+            </div>
           </div>
-          <nav aria-label="设置目录" class="flex flex-col gap-1">
-            <p class="px-2 py-1 text-xs text-muted">常规配置</p>
-            <UButton
-              label="基础设置"
-              :variant="page === 'general' && activeSection === 'basic' ? 'soft' : 'ghost'"
-              color="neutral"
-              @click="navigate('basic')"
-            />
-            <UButton
-              v-for="section in sections"
-              :key="section.value"
-              :label="section.label"
-              :variant="page === 'general' && activeSection === section.value ? 'soft' : 'ghost'"
-              color="neutral"
-              @click="navigate(section.value)"
-            />
-            <USeparator class="my-2" />
-            <UButton
-              label="缓存管理"
-              icon="i-lucide-database"
-              :variant="page === 'cache' ? 'soft' : 'ghost'"
-              @click="page = 'cache'"
-            />
-            <UButton
-              label="AI 配置"
-              icon="i-lucide-sparkles"
-              :variant="page === 'ai' ? 'soft' : 'ghost'"
-              @click="page = 'ai'"
-            />
-            <UButton
-              label="AI 模型配置"
-              icon="i-lucide-server"
-              :variant="page === 'providers' ? 'soft' : 'ghost'"
-              @click="page = 'providers'"
-            />
-            <UButton
-              label="飞书多维表格集成"
-              icon="i-lucide-table-properties"
-              :variant="page === 'feishu' ? 'soft' : 'ghost'"
-              @click="page = 'feishu'"
-            />
-          </nav>
-          <div class="space-y-2 border-t border-default pt-4 flex flex-col">
-            <UButton
-              label="导入配置"
-              icon="i-lucide-upload"
-              color="neutral"
-              variant="outline"
-              block
-              :disabled="!ready || busy"
-              @click="run(conf.confImport)"
-            />
-            <UButton
-              label="导出当前配置"
-              icon="i-lucide-download"
-              color="neutral"
-              variant="outline"
-              block
-              :disabled="!ready || busy"
-              @click="exportJson(JSON.parse(snapshot()), 'BossHelper配置')"
-            />
+          <div class="options-sidebar-scroll">
+            <nav aria-label="设置目录" class="flex flex-col gap-1">
+              <p class="px-2 py-1 text-xs font-medium text-muted">常规设置</p>
+              <UButton
+                label="基础设置"
+                :icon="sectionIcon('basic')"
+                :color="activeNav === 'general:basic' ? 'primary' : 'neutral'"
+                :variant="activeNav === 'general:basic' ? 'soft' : 'ghost'"
+                block
+                class="justify-start"
+                :aria-current="activeNav === 'general:basic' ? 'page' : undefined"
+                @click="navigate('basic')"
+              />
+              <UButton
+                v-for="section in sections"
+                :key="section.value"
+                :label="section.label"
+                :icon="sectionIcon(section.value)"
+                :color="activeNav === `general:${section.value}` ? 'primary' : 'neutral'"
+                :variant="activeNav === `general:${section.value}` ? 'soft' : 'ghost'"
+                block
+                class="justify-start"
+                :aria-current="activeNav === `general:${section.value}` ? 'page' : undefined"
+                @click="navigate(section.value)"
+              />
+              <USeparator class="my-2" />
+              <p class="px-2 py-1 text-xs font-medium text-muted">功能</p>
+              <UButton
+                label="缓存管理"
+                icon="i-lucide-database"
+                :color="page === 'cache' ? 'primary' : 'neutral'"
+                :variant="page === 'cache' ? 'soft' : 'ghost'"
+                block
+                class="justify-start"
+                :aria-current="page === 'cache' ? 'page' : undefined"
+                @click="page = 'cache'"
+              />
+              <UButton
+                label="AI 配置"
+                icon="i-lucide-sparkles"
+                :color="page === 'ai' ? 'primary' : 'neutral'"
+                :variant="page === 'ai' ? 'soft' : 'ghost'"
+                block
+                class="justify-start"
+                :aria-current="page === 'ai' ? 'page' : undefined"
+                @click="page = 'ai'"
+              />
+              <UButton
+                label="AI 模型配置"
+                icon="i-lucide-server"
+                :color="page === 'providers' ? 'primary' : 'neutral'"
+                :variant="page === 'providers' ? 'soft' : 'ghost'"
+                block
+                class="justify-start"
+                :aria-current="page === 'providers' ? 'page' : undefined"
+                @click="page = 'providers'"
+              />
+              <UButton
+                label="飞书多维表格集成"
+                icon="i-lucide-table-properties"
+                :color="page === 'feishu' ? 'primary' : 'neutral'"
+                :variant="page === 'feishu' ? 'soft' : 'ghost'"
+                block
+                class="justify-start"
+                :aria-current="page === 'feishu' ? 'page' : undefined"
+                @click="page = 'feishu'"
+              />
+            </nav>
           </div>
         </aside>
         <main class="options-main min-w-0 flex flex-col gap-5">
-          <Alert v-if="error" color="error" title="操作失败" :description="error" />
-          <p v-if="!ready" role="status">
-            {{ busy ? '正在加载配置…' : '配置未加载，请重试。' }}
-          </p>
+          <UAlert
+            v-if="error"
+            color="error"
+            variant="soft"
+            :title="ready ? '操作未完成' : '配置加载失败'"
+            :description="errorSummary"
+          >
+            <template #description>
+              <p>{{ errorSummary }}</p>
+              <details class="mt-1 text-xs">
+                <summary class="cursor-pointer select-none">查看错误详情</summary>
+                <pre class="mt-1 whitespace-pre-wrap wrap-anywhere">{{ error }}</pre>
+              </details>
+            </template>
+            <template #actions>
+              <UButton
+                label="重试"
+                icon="i-lucide-rotate-cw"
+                color="neutral"
+                variant="outline"
+                size="sm"
+                :loading="busy"
+                @click="retry"
+              />
+            </template>
+          </UAlert>
+          <div v-if="!ready && !error" class="space-y-4" aria-busy="true" aria-label="正在加载配置">
+            <UCard v-for="n in 2" :key="n">
+              <div class="space-y-3">
+                <USkeleton class="h-5 w-36" />
+                <USkeleton class="h-4 w-full" />
+                <USkeleton class="h-4 w-4/5" />
+                <USkeleton class="h-4 w-2/3" />
+                <div class="flex gap-2 pt-1">
+                  <USkeleton class="h-9 w-28" />
+                  <USkeleton class="h-9 w-24" />
+                </div>
+              </div>
+            </UCard>
+          </div>
           <div v-if="ready" :key="revision" class="flex flex-col gap-5">
             <ManagementPage
               v-show="page === 'management'"
@@ -319,9 +511,9 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
             <FeishuPage v-show="page === 'feishu'" />
           </div>
         </main>
-        <aside class="options-help" aria-label="配置帮助">
+        <aside class="options-help" aria-label="设置帮助">
           <UCard>
-            <template #header><h2 class="text-sm font-semibold">配置帮助</h2></template>
+            <template #header><h2 class="text-sm font-semibold">设置帮助</h2></template>
             <p class="text-sm text-muted whitespace-pre-line wrap-break-word text-wrap">
               {{ helpText }}
             </p>
@@ -331,29 +523,45 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
       <footer
         class="options-footer fixed inset-x-0 bottom-0 z-10 border-t border-default bg-default/95 backdrop-blur px-4 py-3"
       >
-        <div class="mx-auto max-w-240 flex flex-wrap items-center gap-3">
+        <div class="mx-auto max-w-240 flex items-center gap-3">
           <UButton
             label="保存配置与模型"
             icon="i-lucide-save"
+            color="primary"
+            variant="solid"
             :loading="busy"
             :disabled="!ready"
             @click="save"
           />
-          <UButton
-            label="重载"
-            color="neutral"
-            variant="outline"
-            :disabled="busy"
-            @click="reload"
-          />
-          <UButton
-            label="推荐配置"
-            color="neutral"
-            variant="outline"
-            :disabled="!ready || busy"
-            @click="conf.confRecommend"
-          />
-          <span class="text-xs text-muted md:ml-auto">{{
+          <div class="hidden items-center gap-3 md:flex">
+            <UButton
+              label="重载"
+              color="neutral"
+              variant="outline"
+              :disabled="busy"
+              @click="reload"
+            />
+            <UButton
+              label="推荐配置"
+              color="neutral"
+              variant="outline"
+              :disabled="!ready || busy"
+              @click="conf.confRecommend"
+            />
+          </div>
+          <div class="md:hidden">
+            <UDropdownMenu :items="footerMenuItems" :content="{ align: 'end' }">
+              <UButton
+                icon="i-lucide-ellipsis"
+                color="neutral"
+                variant="outline"
+                square
+                aria-label="更多操作"
+                :disabled="!ready || busy"
+              />
+            </UDropdownMenu>
+          </div>
+          <span class="hidden text-xs text-muted md:ml-auto md:inline">{{
             page === 'management' || page === 'cache'
               ? '管理操作即时保存'
               : page === 'feishu'
@@ -392,6 +600,46 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
 .options-help {
   display: none;
 }
+.options-sidebar {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  gap: 16px;
+}
+.options-sidebar-pinned {
+  flex: none;
+}
+.options-sidebar-scroll {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    black 10px,
+    black calc(100% - 12px),
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    black 10px,
+    black calc(100% - 12px),
+    transparent 100%
+  );
+}
+@media (max-width: 767px) {
+  .options-sidebar {
+    display: none;
+  }
+  .options-page {
+    padding-bottom: 88px;
+  }
+  .options-layout {
+    padding-top: 0;
+  }
+}
 @media (min-width: 768px) {
   .options-layout {
     grid-template-columns: 200px minmax(0, 960px);
@@ -399,8 +647,11 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
   .options-sidebar {
     position: sticky;
     top: calc(var(--options-header-height) + 20px);
-    max-height: calc(100dvh - var(--options-header-height) - 120px);
-    overflow-y: auto;
+    max-height: calc(100dvh - var(--options-header-height) - 140px);
+    overflow: hidden;
+  }
+  .options-sidebar-scroll {
+    flex: 1 1 auto;
   }
 }
 @media (min-width: 1440px) {
@@ -416,11 +667,6 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
   }
   .header-help {
     display: none;
-  }
-}
-@media (max-width: 767px) {
-  .options-page {
-    padding-bottom: 150px;
   }
 }
 </style>

@@ -44,7 +44,7 @@ async function saveJobs() {
     }
     await counter.storageSet(promptTestJobsKey, jobs)
     toast.add({
-      title: `已保存 ${jobs.length} 个岗位数据，可在配置页提示词测试中使用`,
+      title: `已保存 ${jobs.length} 个岗位数据，可在设置页提示词测试中使用`,
       color: 'success',
     })
   } finally {
@@ -149,25 +149,24 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <Alert
-    description="此处为Boss原生筛选条件, 如果不生效跟插件无关,
-  也无法进行功能优化, 遇到样式错误才可反馈"
-    color="warning"
-    show-icon
-    :actions="[
-      {
-        label: savingJobs ? '正在保存岗位数据...' : '存储岗位数据(最大20个)',
-        color: 'neutral',
-        variant: 'subtle',
-        loading: savingJobs,
-        disabled: savingJobs,
-        onClick: saveJobs,
-      },
-    ]"
-  />
   <div
     ref="placeholder"
-    class="w-full invisible pointer-events-none mt-4"
+    class="w-full invisible pointer-events-none mt-2"
     :style="{ height: `${internalHeight}px` }"
   />
+  <div class="flex flex-wrap items-center gap-2 pt-2">
+    <UButton
+      size="xs"
+      color="neutral"
+      variant="outline"
+      icon="i-lucide-save"
+      :loading="savingJobs"
+      :disabled="savingJobs"
+      data-help="提取当前页面已加载的岗位（最多 20 个）用于提示词测试：会逐个请求完整岗位数据并按投递间隔等待，耗时较久"
+      @click="saveJobs"
+    >
+      {{ savingJobs ? '正在保存岗位数据...' : '存储岗位数据(最多20个)' }}
+    </UButton>
+    <span class="text-xs text-muted"> 上方为 BOSS 原生筛选区域，样式或交互问题才可反馈 </span>
+  </div>
 </template>

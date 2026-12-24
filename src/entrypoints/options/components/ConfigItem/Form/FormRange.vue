@@ -45,7 +45,7 @@ const handleToggle = () => {
     />
 
     <UBadge>{{ props.unit }}</UBadge>
-    <UButton v-if="props.show" @click="handleToggle">
+    <UButton v-if="props.show" color="neutral" variant="outline" size="xs" @click="handleToggle">
       {{ props.value[2] ? '严格' : '宽松' }}
     </UButton>
     <slot />

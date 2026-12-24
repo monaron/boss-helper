@@ -38,8 +38,8 @@ function removeCity(index: number) {
     </div>
     <UButton
       label="添加城市"
-      color="primary"
-      variant="subtle"
+      color="neutral"
+      variant="outline"
       size="xs"
       class="self-start"
       @click="addCity"

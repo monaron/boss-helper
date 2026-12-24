@@ -100,7 +100,7 @@ export default defineConfig({
               base: 'cursor-pointer',
             },
             defaultVariants: {
-              variant: 'subtle',
+              variant: 'outline',
             },
           },
           tabs: {

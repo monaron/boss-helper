@@ -8,6 +8,7 @@ import type { AutoReviveState, ScheduleState } from './scheduleUtils'
 import {
   autoReviveKey,
   defaultAutoReviveInterval,
+  hasReachedDailyLimit,
   isScheduleExpired,
   normalizeScheduleDays,
   normalizeScheduleTime,
@@ -79,6 +80,13 @@ async function runTick(ctx: SchedulerContext) {
   const onJobList = isJobListUrl(new URL(location.href))
   const days = normalizeScheduleDays(formData.scheduledStartDays)
   const enabled = formData.scheduledStart === true
+  // 今日统计(且日期确为今天)已达上限时, 跳过定时检查, 避免每 10 秒重复做无效工作
+  const limitReachedToday =
+    ctx.statistics.todayData.value.date === today &&
+    hasReachedDailyLimit(
+      ctx.statistics.todayData.value.success,
+      Number(formData.deliveryLimit?.value ?? 0),
+    )
 
   // ---------- 定时开始 ----------
   let state = await counter.storageGet<ScheduleState | null>(scheduleStateKey, null)
@@ -108,7 +116,14 @@ async function runTick(ctx: SchedulerContext) {
   }
 
   const time = parseScheduleTime(formData.scheduledStartTime)
-  if (enabled && time && onJobList && !running && state?.lastFiredDate !== today) {
+  if (
+    enabled &&
+    time &&
+    onJobList &&
+    !running &&
+    !limitReachedToday &&
+    state?.lastFiredDate !== today
+  ) {
     const target = new Date(now)
     target.setHours(time.hours, time.minutes, 0, 0)
     if (now.getTime() >= target.getTime()) {
@@ -118,6 +133,12 @@ async function runTick(ctx: SchedulerContext) {
         if (fresh.scheduledStart !== true) return false
         // 跨天之后页面上的今日统计可能还是昨天的, 开始前刷新一次
         await ctx.statistics.updateStatistics()
+        const limit = Number(fresh.deliveryLimit?.value ?? 0)
+        if (hasReachedDailyLimit(ctx.statistics.todayData.value.success, limit)) {
+          // 已达今日上限: 不开始投递, 也不写入 lastFiredDate
+          logger.info('定时开始: 今日投递数已达上限, 跳过本次自动开始')
+          return false
+        }
         const freshDays = normalizeScheduleDays(fresh.scheduledStartDays)
         const freshNow = new Date()
         const freshToday = getCurDay(freshNow)
@@ -166,7 +187,7 @@ async function runTick(ctx: SchedulerContext) {
     }
     await ctx.statistics.updateStatistics()
     const limit = Number(fresh.deliveryLimit?.value ?? 0)
-    if (ctx.statistics.todayData.value.success >= limit) {
+    if (hasReachedDailyLimit(ctx.statistics.todayData.value.success, limit)) {
       logger.info('自动复活: 今日投递数已达上限, 取消复活')
       await clearAutoRevivePending()
       return false

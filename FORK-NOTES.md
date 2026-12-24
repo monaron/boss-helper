@@ -175,3 +175,43 @@ work with pnpm (the workspace member `packages/devlog-ui` is a git submodule, ru
 One latent upstream bug fixed in passing: the repeated-job guard in
 `useApplying/index.ts` called `log.warn`, but `log` is only in scope inside `runJob`, so hitting
 50 repeated jobs would have thrown a `ReferenceError`; it now uses `logger.warn`.
+
+## 8. 0.6.0 — UI polish + revive/limit fixes
+
+### Logic fixes
+
+- 城市轮换「城市列表已用尽」 no longer calls `stop()`; `rotateCityAfterRejections` now returns
+  `'rotated' | 'exhausted' | false`, and `'exhausted'` ends the current scan as a pool
+  exhaustion (`exhausted = true`) so `executeAll` schedules the normal auto-revive (20 min,
+  restarting from `cityList[0]`) instead of dying at the end of the city list.
+- 定时开始 (scheduled start) now skips when the daily limit is already reached: `runTick`
+  checks `hasReachedDailyLimit` both before the start path and in `prepare`, and returns without
+  starting a run or writing `lastFiredDate` when today's `success >= deliveryLimit`.
+- `useCache` now defaults to `true` (`src/composables/conf/info.ts`), so filtered/rejected
+  job results survive reloads and auto-revives and are not re-sent to AI 筛选.
+- New pure helper `hasReachedDailyLimit(success, limit)` in `scheduleUtils.ts` replaces the
+  inline `success >= limit` comparisons (city rotation, scheduler, revive guard) and has unit
+  coverage in `tests/dailyLimit.test.ts` (3 tests, `vitest`).
+- Copy cleanup: the filter alert in `src/composables/conf/sections.ts` no longer says
+  「别忘记打钩哦」; it reads 「勾选复选框后该项才会生效，修改后请记得保存」.
+
+### UI polish
+
+- Panel (`src/App.vue`, `src/components/usePanelStatus.ts`): new 状态卡 with quick config
+  switches (定时开始 / 自动复活 / 只投今日活跃 / 城市轮换 / 上限), a single state line
+  (投递中 / 等待复活 / 定时待触发 / 已达今日上限 / 已停止), progress bar and limit state;
+  开始投递 is the only solid primary while 仅筛选/仅生成 sit in a 「更多方式」 menu;
+  job deck is a responsive wrapping grid instead of the overlapping fan; `data-help` tooltips
+  rendered; skeleton / empty states; header restructured (wordmark + preset + status pill +
+  outline version chip, actions behind `⋯`).
+- A11y/cleanup: banners collapsed to one dismissible strip with 恢复已关闭提示 in 外观,
+  外观 tab grouped into 面板 / 卡片与列表 / 聊天框 with labelled ranges, 关于 split into
+  关于/支持 with a real feedback modal and a short 协议, removed invisible text and the
+  per-mount toast.
+- Options (`src/entrypoints/options/`): single primary per area (保存配置与模型, 新建模型),
+  outline secondary / rose danger, teal accent via one `UButton` default `outline`
+  (`wxt.config.ts`); compact inline tabs on 招呼语/筛选; model page toolbar + row actions
+  behind `⋯` with delete confirm; sidebar pinned preset group + independently scrolling nav;
+  管理 page inline create/rename input and one warning callout; narrow-width layout fixes
+  (sticky 设置目录 select, compact footer); semantic Nuxt UI tokens and one copy pass.
+- Bumped to 0.6.0 (package.json + net-conf.json).

@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import type { SelectMenuItem, TableColumn } from '@nuxt/ui'
+import type { DropdownMenuItem, SelectMenuItem, TableColumn } from '@nuxt/ui'
 import UBadge from '@nuxt/ui/components/Badge.vue'
 import UButton from '@nuxt/ui/components/Button.vue'
 import UCheckbox from '@nuxt/ui/components/Checkbox.vue'
@@ -81,6 +81,19 @@ function inputExample(json = false) {
     message.value[0]!.content += `\n\n## 输出格式（覆盖前面的 outputformat）\n仅输出 JSON 对象，不要 Markdown 或其他文字，字段遵循：\n${greetingJsonTemplate}\n成功示例：{"greeting":"您好，我具备相关开发经验，希望进一步交流。","reason":"岗位与求职者经历匹配","abilities":["TypeScript","Vue"]}\n拒绝示例：{"error":"岗位要求与求职者经历不符","reason":"缺少岗位必需的能力"}\n只根据真实求职者信息分析，不能虚构能力。成功时省略 error；不适合投递时返回非空 error。`
   }
 }
+
+const exampleItems = computed<DropdownMenuItem[]>(() => [
+  { label: '填入纯文本示例', icon: 'i-lucide-file-text', onSelect: () => inputExample() },
+  ...(props.data === 'aiGreeting'
+    ? [
+        {
+          label: '填入 JSON 示例',
+          icon: 'i-lucide-braces',
+          onSelect: () => inputExample(true),
+        },
+      ]
+    : []),
+])
 
 function removeMessage(item: Prompt[number]) {
   message.value = message.value.filter((v) => v !== item)
@@ -351,7 +364,7 @@ async function testJob() {
 async function savePrompt(options?: { silent?: boolean } | Event): Promise<boolean> {
   if (!model.modelData.value.some((item) => item.key === currentModel.value)) {
     toast.add({
-      title: '请先选择有效模型；没有模型时请先在提供商管理中创建并保存',
+      title: '请先选择有效模型；尚未配置模型时，请到「AI 模型配置」创建并保存',
       color: 'warning',
     })
     return false
@@ -388,13 +401,53 @@ useResizeObserver(messageList, ([entry]) => {
   }
 })
 
-const promptModelRef = useTemplateRef('promptModel')
 const testModelRef = useTemplateRef('testModel')
 </script>
 
 <template>
   <section class="flex min-w-0 flex-col gap-4">
     <div class="flex min-w-0 flex-col gap-4">
+      <div
+        class="sticky top-[calc(var(--options-header-height,0px)_+_8px)] z-10 flex flex-wrap items-center gap-2 rounded-lg border border-default bg-default/95 p-2 backdrop-blur"
+      >
+        <div class="flex min-w-0 flex-wrap items-center gap-2">
+          <USelectMenu
+            v-model="currentModel"
+            :items="modelItems"
+            labelKey="name"
+            valueKey="key"
+            placeholder="选择模型"
+            aria-label="选择模型"
+            class="w-56"
+            :ui="{ content: 'min-w-fit' }"
+          />
+          <span v-if="!modelItems.length" class="text-xs text-warning">
+            尚未配置模型，请先到「AI 模型配置」创建
+          </span>
+        </div>
+        <div class="ms-auto flex flex-wrap items-center gap-2">
+          <UButton color="neutral" variant="outline" icon="i-lucide-plus" @click="addMessage">
+            添加消息
+          </UButton>
+          <UDropdownMenu :items="exampleItems" :content="{ align: 'end' }">
+            <UButton
+              color="neutral"
+              variant="outline"
+              trailing-icon="i-lucide-chevron-down"
+            >
+              填入示例
+            </UButton>
+          </UDropdownMenu>
+          <UButton
+            color="primary"
+            variant="outline"
+            icon="i-lucide-flask-conical"
+            @click="testDialog = true"
+          >
+            测试
+          </UButton>
+        </div>
+      </div>
       <div v-if="data === 'aiFiltering'">
         <UFormField label="过滤分数">
           <UInputNumber v-model="score" :min="-100" :max="100" size="sm" placeholder="请输入分数" />
@@ -410,42 +463,11 @@ const testModelRef = useTemplateRef('testModel')
       />
       <pre
         v-if="greetingJson"
-        class="mt-3 overflow-x-auto rounded-lg bg-elevated p-4 text-xs whitespace-pre-wrap"
-        >{{ greetingJsonTemplate }}</pre>
-      <div class="w-full flex flex-wrap items-center justify-between gap-3" ref="promptModel">
-        <div class="flex gap-2">
-          <span class="self-center text-sm text-muted">按顺序发送以下消息</span>
-          <UButton color="primary" @click="addMessage"> 添加消息 </UButton>
-        </div>
-        <div class="flex flex-wrap gap-2">
-          <UButton color="info" @click="inputExample()"> 填入纯文本示例值 </UButton>
-          <UButton
-            v-if="data === 'aiGreeting'"
-            color="info"
-            variant="soft"
-            @click="inputExample(true)"
-            >填入 JSON 示例值</UButton
-          >
-          <USelectMenu
-            v-model="currentModel"
-            :items="modelItems"
-            labelKey="name"
-            valueKey="key"
-            placeholder="选择模型"
-            :ui="{ content: 'min-w-fit' }"
-          >
-          </USelectMenu>
-        </div>
-      </div>
-      <UAlert
-        v-if="!modelItems.length"
-        title="尚未配置模型"
-        description="请先在提供商管理中创建模型并保存，再回到这里选择模型、编辑提示词。"
-        color="info"
-        variant="soft"
-      />
+        class="overflow-x-auto rounded-lg bg-elevated p-4 text-xs whitespace-pre-wrap"
+        >{{ greetingJsonTemplate }}</pre
+      >
       <p class="text-sm text-muted">
-        编辑内容不会自动保存；点击页面底部「保存配置与模型」后生效。测试会向所选提供商发送岗位内容，可能产生费用。
+        按顺序发送以下消息；编辑内容不会自动保存，点击页面底部「保存配置与模型」后生效。测试会向所选提供商发送岗位内容，可能产生费用。
       </p>
       <div ref="messageList" class="demo-dynamic space-y-4">
         <div v-for="(item, index) in message" :key="index" class="flex items-start gap-2">
@@ -471,20 +493,6 @@ const testModelRef = useTemplateRef('testModel')
         </div>
       </div>
     </div>
-
-    <div class="flex flex-wrap justify-end gap-2 border-t border-default pt-4">
-      <UButton
-        color="neutral"
-        variant="soft"
-        @click="
-          () => {
-            testDialog = true
-          }
-        "
-      >
-        测试
-      </UButton>
-    </div>
   </section>
   <USlideover
     v-model:open="testDialog"
@@ -494,7 +502,7 @@ const testModelRef = useTemplateRef('testModel')
     <template #body>
       <div class="mb-4" ref="testModel">
         <UAlert
-          color="info"
+          color="neutral"
           variant="soft"
           description="表格展示已在 Boss 页面保存的岗位数据，勾选后点击「开始测试」。若没有数据，请先在 Boss 页面筛选栏点击「存储岗位数据」。"
         />
@@ -608,7 +616,7 @@ const testModelRef = useTemplateRef('testModel')
         </UButton>
         <div class="flex gap-2">
           <UButton color="neutral" variant="outline" @click="close"> 取消 </UButton>
-          <UButton color="primary" @click="testJob">
+          <UButton :color="testJobStop ? 'primary' : 'error'" variant="solid" @click="testJob">
             {{ testJobStop ? '开始测试' : '停止测试' }}
           </UButton>
         </div>

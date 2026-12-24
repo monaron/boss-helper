@@ -154,7 +154,7 @@ async function advancedGreetinSave(close: () => void) {
       <UButton
         label="高级招呼语配置(支持图片)"
         color="neutral"
-        variant="subtle"
+        variant="outline"
         :disabled="conf.formData.aiGreeting.enable"
         :title="conf.formData.aiGreeting.enable && 'AI招呼语已启用, 自定义招呼语不可用'"
       />
@@ -240,7 +240,8 @@ async function advancedGreetinSave(close: () => void) {
         <UButton label="取消" color="neutral" variant="outline" @click="close" />
         <UButton
           label="确定"
-          color="neutral"
+          color="primary"
+          variant="solid"
           @click="advancedGreetinSave(close)"
           :loading="advancedGreetinSaveLoading"
         />

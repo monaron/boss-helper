@@ -63,12 +63,14 @@ function syncSalaryRange() {
         <div class="p-3 flex flex-col gap-3 max-w-85">
           <UAlert
             title="宽松匹配: 薪资范围有任何重叠即匹配, 如10-20K: 15-20K, 15-21k, 20-26k 都满足, 21-22k 不满足"
-            color="info"
+            color="neutral"
+            variant="soft"
             :close="false"
           />
           <UAlert
             title="严格匹配: 目标薪资需完全在职位范围内, 如10-20K: 10-15K 和15-20K 满足, 15-21k 不满足"
-            color="info"
+            color="neutral"
+            variant="soft"
             :close="false"
           />
           <FormRange
@@ -79,10 +81,11 @@ function syncSalaryRange() {
           />
           <UAlert
             title="计算值进行同步，算法固定. 日薪: /21.75, 时薪: /21.75/8"
-            color="info"
+            color="neutral"
+            variant="soft"
             :close="false"
           />
-          <UButton @click="syncSalaryRange"> 同步 </UButton>
+          <UButton color="primary" variant="outline" @click="syncSalaryRange"> 同步 </UButton>
           <FormRange
             :value="conf.formData.salaryRange.advancedValue.H"
             unit="元/时"

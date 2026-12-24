@@ -18,13 +18,19 @@ defineEmits<{
 <template>
   <UFieldGroup :data-help="help">
     <UButton
-      :color="data.enable ? 'success' : 'error'"
+      :color="data.enable ? 'primary' : 'neutral'"
+      variant="outline"
       :disabled="lock || disabled"
       @click="$emit('change', data)"
     >
       {{ label }}
     </UButton>
-    <UButton :color="data.enable ? 'success' : 'error'" :disabled @click="$emit('show')">
+    <UButton
+      :color="data.enable ? 'primary' : 'neutral'"
+      variant="outline"
+      :disabled
+      @click="$emit('show')"
+    >
       <UIcon name="i-lucide-settings" class="size-4" />
     </UButton>
   </UFieldGroup>

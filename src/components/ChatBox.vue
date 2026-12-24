@@ -134,7 +134,7 @@ function nextStep() {
   }
 }
 
-const statusMessages = ['Searching...', 'Reading...', 'Analyzing...', 'Thinking...']
+const statusMessages = ['搜索中...', '读取中...', '分析中...', '思考中...']
 const currentIndex = ref(0)
 const displayedText = ref(statusMessages[0]!)
 const chars = 'abcdefghijklmnopqrstuvwxyz'
@@ -284,7 +284,7 @@ onUnmounted(() => {
         should-scroll-to-bottom
         :status="messages.statusRef.value"
         :ui="{
-          indicator: 'bg-red-300',
+          indicator: 'bg-primary/40',
         }"
       >
         <template #content="{ message }">
@@ -343,15 +343,33 @@ onUnmounted(() => {
 
               <div class="flex gap-2" :title="draftBusy ? '暂停后才可操作' : ''">
                 <template v-if="editingDraft">
-                  <UButton :disabled="draftBusy || !draftText.trim()" @click="saveDraft">
+                  <UButton
+                    color="primary"
+                    variant="solid"
+                    :disabled="draftBusy || !draftText.trim()"
+                    @click="saveDraft"
+                  >
                     保存
                   </UButton>
-                  <UButton color="neutral" @click="editingDraft = false">取消</UButton>
+                  <UButton color="neutral" variant="outline" @click="editingDraft = false"
+                    >取消</UButton
+                  >
                 </template>
-                <UButton v-else color="neutral" :disabled="draftBusy" @click="editDraft">
+                <UButton
+                  v-else
+                  color="neutral"
+                  variant="outline"
+                  :disabled="draftBusy"
+                  @click="editDraft"
+                >
                   编辑
                 </UButton>
-                <UButton :disabled="draftBusy || editingDraft || !draft?.trim()" @click="sendDraft">
+                <UButton
+                  color="primary"
+                  variant="solid"
+                  :disabled="draftBusy || editingDraft || !draft?.trim()"
+                  @click="sendDraft"
+                >
                   发送并投递
                 </UButton>
               </div>

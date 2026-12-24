@@ -238,7 +238,7 @@ onMounted(async () => {
         >
         <UButton
           color="error"
-          variant="soft"
+          variant="outline"
           :loading="removing"
           :disabled="loading || !selected.size"
           @click="removeSelected"

@@ -129,7 +129,7 @@ async function save() {
       <UButton color="neutral" variant="outline" :disabled="loading" @click="open = false"
         >取消</UButton
       >
-      <UButton :loading="loading" @click="save">确认</UButton>
+      <UButton color="primary" variant="solid" :loading="loading" @click="save">确认</UButton>
     </template>
   </USlideover>
 </template>

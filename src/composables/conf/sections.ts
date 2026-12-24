@@ -27,7 +27,7 @@ export function useConfigSections() {
             {
               type: 'alert',
               id: 'filter-config-alert-enable',
-              title: '复选框打钩才会启用，别忘记打钩启用哦。保存也别忘了',
+              title: '勾选复选框后该项才会生效，修改后请记得保存',
               description: '排除和包含可点击切换，混合模式适用性过低难以配置不会考虑开发',
               color: 'success',
               showIcon: true,

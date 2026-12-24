@@ -19,16 +19,16 @@ const jobResult = computed(() => {
 })
 
 const stateMaps: Record<JobStatus, string> = {
-  ready: '#3498db',
-  pending: '#CECECE',
-  wait: '#CECECE',
-  error: '#e74c3c',
-  warn: '#f39c12',
-  success: '#2ecc71',
-  running: '#98F5F9',
-  request: '#3498db',
-  ai: '#9b59b6',
-  daily_limit_reached: '#e67e22',
+  ready: 'var(--ui-info)',
+  pending: 'var(--ui-border-accented)',
+  wait: 'var(--ui-border-accented)',
+  error: 'var(--ui-error)',
+  warn: 'var(--ui-warning)',
+  success: 'var(--ui-success)',
+  running: 'var(--ui-primary)',
+  request: 'var(--ui-info)',
+  ai: 'var(--ui-info)',
+  daily_limit_reached: 'var(--ui-warning)',
 }
 
 const jobStatus = computed(() => {
@@ -38,6 +38,19 @@ const jobStatus = computed(() => {
     status,
     color: data,
     show: jobResult.value?.status !== 'pending' ? 'flex' : 'none',
+  }
+})
+
+const MAX_TAGS = 5
+const tagList = computed(() => {
+  const list = [
+    ...(props.job.skills ?? []).map((tag) => ({ tag, color: 'warning' as const })),
+    ...(props.job.jobLabels ?? []).map((tag) => ({ tag, color: 'success' as const })),
+  ]
+  return {
+    visible: list.slice(0, MAX_TAGS),
+    extra: Math.max(0, list.length - MAX_TAGS),
+    all: list.map((item) => item.tag),
   }
 })
 
@@ -90,8 +103,7 @@ function getActiveTimeType(job: JobData): 'success' | 'warning' | 'error' {
       <div class="card-tag">
         {{ job.brand.industry }},{{ job.degreeName }},{{ job.brand.scale }}
       </div>
-      <!-- `https://www.zhipin.com/job_detail/${job.encryptJobId}.html`" -->
-      <a :href="job.link" target="_blank" class="card-title">
+      <a :href="job.link" target="_blank" class="card-title" :title="job.jobName">
         {{ job.jobName }}
       </a>
       <h3 class="card-salary">
@@ -116,23 +128,33 @@ function getActiveTimeType(job: JobData): 'success' | 'warning' | 'error' {
         </template>
       </div>
       <div v-show="!showDescription" class="card-content" @click="showDescriptionHandler">
-        <div>
+        <div :title="tagList.all.join(' · ')">
           <div class="flex flex-wrap gap-1">
-            <UBadge v-for="tag in job.skills" :key="tag" size="sm" variant="subtle" color="warning">
-              {{ tag }}
-            </UBadge>
             <UBadge
-              v-for="tag in job.jobLabels"
-              :key="tag"
+              v-for="item in tagList.visible"
+              :key="`${item.color}-${item.tag}`"
               size="sm"
               variant="subtle"
-              color="success"
+              :color="item.color"
             >
-              {{ tag }}
+              {{ item.tag }}
+            </UBadge>
+            <UBadge
+              v-if="tagList.extra"
+              size="sm"
+              variant="subtle"
+              color="neutral"
+              :title="tagList.all.join(' · ')"
+            >
+              +{{ tagList.extra }}
             </UBadge>
           </div>
         </div>
-        <div class="card-footer" v-if="job.welfareList && job.welfareList.length > 0">
+        <div
+          class="card-footer line-clamp-1"
+          v-if="job.welfareList && job.welfareList.length > 0"
+          :title="job.welfareList.join(',')"
+        >
           {{ job.welfareList.join(',') }}
         </div>
       </div>
@@ -151,10 +173,11 @@ function getActiveTimeType(job: JobData): 'success' | 'warning' | 'error' {
 
       <div class="author-row">
         <img alt="" class="avatar" height="80" :src="job.brand.logo" width="80" />
-        <div>
-          <span class="company-name">{{ job.brand.name }}</span>
-          <!-- <h4>{{ job.cityName }}/{{ job.areaDistrict }}/{{ job.businessDistrict }}</h4> -->
-          <h4>{{ job.address }}</h4>
+        <div class="min-w-0">
+          <span class="company-name line-clamp-1" :title="job.brand.name">{{
+            job.brand.name
+          }}</span>
+          <h4 class="line-clamp-1" :title="job.address">{{ job.address }}</h4>
         </div>
       </div>
       <div

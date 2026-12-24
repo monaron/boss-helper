@@ -62,20 +62,32 @@ function gotoAppTokenDoc() {
     '_blank',
   )
 }
-function openBatchPermission() {
-  prompt(
-    '权限管理批量开通如下权限',
-    `{
-    "scopes": {
-      "tenant": [
-        "base:record:create",
-        "base:record:retrieve",
-        "base:record:update",
-        "base:table:create"
-      ]
-    }
-  }`,
-  )
+const batchPermissionText = JSON.stringify(
+  {
+    scopes: {
+      tenant: [
+        'base:record:create',
+        'base:record:retrieve',
+        'base:record:update',
+        'base:table:create',
+      ],
+    },
+  },
+  null,
+  2,
+)
+async function openBatchPermission() {
+  try {
+    await navigator.clipboard.writeText(batchPermissionText)
+    toast.add({
+      title: '已复制批量开通权限',
+      description: '请粘贴到飞书应用权限管理页的批量开通输入框。',
+      color: 'success',
+    })
+  } catch (error) {
+    toast.add({ title: '复制失败，请手动复制', description: String(error), color: 'error' })
+    window.prompt('请手动复制以下权限 JSON', batchPermissionText)
+  }
 }
 </script>
 
@@ -92,20 +104,20 @@ function openBatchPermission() {
           :actions="[
             {
               label: '创建应用',
-              color: 'primary',
-              variant: 'subtle',
+              color: 'neutral',
+              variant: 'outline',
               onClick: gotoCreateApp,
             },
             {
               label: 'AppToken获取文档',
-              color: 'primary',
-              variant: 'subtle',
+              color: 'neutral',
+              variant: 'outline',
               onClick: gotoAppTokenDoc,
             },
             {
               label: '复制批量开通权限',
-              color: 'primary',
-              variant: 'subtle',
+              color: 'neutral',
+              variant: 'outline',
               onClick: openBatchPermission,
             },
           ]"
@@ -126,6 +138,8 @@ function openBatchPermission() {
         <UFormField label="Table ID - Boss直聘">
           <UFieldGroup>
             <UButton
+              color="neutral"
+              variant="outline"
               :loading="creating"
               :disabled="!config.enabled || !config.appId || !config.appSecret || !config.appToken"
               @click="createTable"
@@ -139,7 +153,9 @@ function openBatchPermission() {
           由扩展后台自动获取及刷新，无需填写。应用需开通多维表格读写权限，并拥有目标文档的编辑权限(右上角更多-添加文档应用)。启用后每处理
           5 个岗位、暂停或停止时同步岗位及 AI 处理结果。密钥仅保存在本地扩展存储中，请勿分享。
         </p>
-        <UButton :loading="saving" @click="save">保存飞书配置</UButton>
+        <UButton color="primary" variant="solid" :loading="saving" @click="save"
+          >保存飞书配置</UButton
+        >
       </UForm>
     </UCard>
   </div>

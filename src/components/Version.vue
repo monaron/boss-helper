@@ -10,21 +10,19 @@ const emits = defineEmits<{
 </script>
 
 <template>
-  <UModal title="BossHelper扩展商店" @open="helper.initNetConf">
+  <UModal title="BossHelper 扩展信息" @open="helper.initNetConf">
     <template #body>
-      <div>
-        <div style="text-align: center; font-size: 14px; color: #606266">
-          你的版本: {{ VITE_VERSION }}
+      <div class="flex flex-col gap-1 text-sm">
+        <div class="text-center text-muted">你的版本：{{ VITE_VERSION }}</div>
+        <div class="text-center text-muted">
+          最新版本：{{ helper.netConf.value?.version ?? '暂未获取到版本信息' }}
         </div>
-        <div style="text-align: center; font-size: 14px; color: #606266">
-          最新版本: {{ helper.netConf.value?.version ?? '暂未获取到版本信息' }}
-        </div>
-        <div style="text-align: center; font-size: 16px; color: #606266">更新内容：</div>
-        <div style="text-align: center; font-size: 14px; color: #606266; white-space: pre-line">
+        <div class="mt-3 text-center text-base font-medium">更新内容：</div>
+        <div class="text-center text-muted whitespace-pre-line">
           {{ helper.netConf.value?.version_description ?? '暂未获取到更新日志' }}
         </div>
       </div>
-      <div class="flex flex-wrap gap-2">
+      <div class="mt-4 flex flex-wrap gap-2">
         <a
           v-for="(item, key) in store"
           :key="key"
@@ -33,7 +31,7 @@ const emits = defineEmits<{
           target="_blank"
         >
           <div
-            class="flex h-45 w-35 flex-col items-center gap-2.5 rounded-[12px] border border-[#f6f6f7] bg-[#f6f6f7] p-2.5 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_1px_2px_rgba(0,0,0,0.06)] transition-[border-color,background-color] duration-250 group-hover:border-[#2fffd9] group-hover:bg-[#bbf8fa]"
+            class="flex h-45 w-35 flex-col items-center gap-2.5 rounded-[12px] border border-default bg-elevated p-2.5 shadow-sm transition-[border-color,background-color] duration-250 hover:border-primary/60 hover:bg-primary/10"
           >
             <component :is="item[0]" />
             <img
@@ -41,14 +39,14 @@ const emits = defineEmits<{
               alt="store"
               class="h-5"
             />
-            <span>{{ helper.netConf.value?.store?.[key]?.[0] ?? item[1] }}</span>
+            <span class="text-sm">{{ helper.netConf.value?.store?.[key]?.[0] ?? item[1] }}</span>
           </div>
         </a>
       </div>
     </template>
     <template #footer>
       <div class="dialog-footer">
-        <UButton color="primary" @click="emits('close', false)"> 关闭 </UButton>
+        <UButton color="primary" variant="solid" @click="emits('close', false)">关闭</UButton>
       </div>
     </template>
   </UModal>

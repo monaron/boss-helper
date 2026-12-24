@@ -155,16 +155,16 @@ const columnItems = computed(() =>
     })),
 )
 const stateColors: Record<JobStatus, string> = {
-  ready: '#3498db',
-  pending: '#CECECE',
-  wait: '#CECECE',
-  error: '#e74c3c',
-  warn: '#f39c12',
-  success: '#2ecc71',
-  running: '#98F5F9',
-  request: '#3498db',
-  ai: '#9b59b6',
-  daily_limit_reached: '#e67e22',
+  ready: 'var(--ui-info)',
+  pending: 'var(--ui-border-accented)',
+  wait: 'var(--ui-border-accented)',
+  error: 'var(--ui-error)',
+  warn: 'var(--ui-warning)',
+  success: 'var(--ui-success)',
+  running: 'var(--ui-primary)',
+  request: 'var(--ui-info)',
+  ai: 'var(--ui-info)',
+  daily_limit_reached: 'var(--ui-warning)',
 }
 const stateIcons: Partial<Record<JobStatus, string>> = {
   running: 'i-line-md-loading-twotone-loop',
@@ -515,7 +515,11 @@ function status(key: string) {
               <p class="text-error">
                 {{ descriptions[row.original.key]?.error }}
               </p>
-              <UButton size="sm" variant="outline" @click="loadDescription(row.original.key)"
+              <UButton
+                size="sm"
+                color="neutral"
+                variant="outline"
+                @click="loadDescription(row.original.key)"
                 >重试</UButton
               >
             </div>
