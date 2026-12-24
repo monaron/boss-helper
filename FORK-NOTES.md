@@ -116,6 +116,37 @@ A small read-only panel on the chat page shows inbound reply counts and exports 
 module makes no HTTP requests, sends nothing, clicks no conversation, and uses no timers (any
 future request path is documented to floor at 30 s + jitter).
 
+## 6. 定时开始 (scheduled start) and 自动复活 (auto revive)
+
+`src/composables/useApplying/scheduleUtils.ts` (pure helpers/keys),
+`src/composables/useApplying/schedule.ts` (page scheduler),
+`src/entrypoints/options/components/ConfigItem/ScheduledStart.vue` (panel block).
+
+`formData` keys (defaults in `src/composables/conf/info.ts`):
+
+| key                   | default | meaning                                              |
+| --------------------- | ------- | ---------------------------------------------------- |
+| `scheduledStart`      | `false` | 定时开始 switch                                        |
+| `scheduledStartTime`  | `14:00` | daily start time `HH:MM`                              |
+| `scheduledStartDays`  | `1`     | valid for days D..D+N-1 (includes the enabling day)   |
+| `autoRevive`          | `true`  | 自动复活 switch                                        |
+| `autoReviveInterval`  | `20`    | minutes between exhaustion end and next auto start    |
+
+- Activation state lives in `chrome.storage.local` under `local:boss-helper-scheduled-start`
+  (`anchorDate`, `lastFiredDate`, `expired`), pending revive under
+  `local:boss-helper-auto-revive` (`reviveAt`, `date`, `success`).
+- Scheduler runs inside the BOSS page script every 10 s: on a valid day, once HH:MM has
+  passed and the page is a job-list page with no run active it triggers `start('auto')`, at
+  most once per day; opened later than HH:MM it starts immediately; after N days it disables
+  itself (`scheduledStart=false`, persisted) and the panel shows 已过期. 关闭定时 saves it off
+  immediately.
+- Auto revive: when an auto run ends from pool exhaustion (empty list, 50 repeated jobs,
+  `loadMoreJob` false) while `success < deliveryLimit`, the pending state is saved, the page
+  reloads, and the scheduler starts `start('auto')` at `reviveAt`. Daily-limit stops, the
+  BOSS 150 cap, city-rotation stops, manual starts and 停止 clear/skip the pending revive.
+- Default `deliveryLimit` is now `135`; the strict today-only activity filter is unchanged.
+- Bumped to 0.5.10 (package.json + net-conf.json).
+
 ## Build
 
 The repo ships a bun lockfile; a `pnpm-workspace.yaml` was added so `pnpm install` / `pnpm build`

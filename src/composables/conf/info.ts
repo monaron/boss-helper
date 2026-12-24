@@ -51,7 +51,7 @@ export const defaultFormData: FormData = {
     enable: false,
   },
   deliveryLimit: {
-    value: 120,
+    value: 135,
   },
   greetingVariable: {
     value: false,
@@ -198,6 +198,11 @@ export const defaultFormData: FormData = {
     { name: '南京', code: '101190100' },
   ],
   cityRejectThreshold: 8,
+  scheduledStart: false,
+  scheduledStartTime: '14:00',
+  scheduledStartDays: 1,
+  autoRevive: true,
+  autoReviveInterval: 20,
 
   version: '20260718',
 }

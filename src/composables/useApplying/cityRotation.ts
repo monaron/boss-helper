@@ -6,6 +6,17 @@ export const cityRotationResumeKey = 'boss-helper:city-rotation-resume'
 /** 续跑标记有效期, 避免用户手动打开旧标签页时误触发 */
 const resumeTtl = 60 * 1000
 
+/** 页面重新加载后城市轮换续跑正在进行, 此时定时器不要同时自动开始 */
+let cityRotationResuming = false
+
+export function isCityRotationResuming(): boolean {
+  return cityRotationResuming
+}
+
+export function clearCityRotationResuming() {
+  cityRotationResuming = false
+}
+
 /** 岗位列表页 (可翻页/换城市), 含搜索列表 /web/geek/job 与推荐列表 */
 export function isJobListUrl(url: URL): boolean {
   const path = url.pathname.replace(/\/+$/, '')
@@ -30,10 +41,7 @@ export function nextCity(
 }
 
 /** 开始投递时的对齐目标: 当前 URL 的 city 与列表首项不同(含缺失)时返回首项, 否则 null */
-export function startCityForUrl(
-  list: CityOption[] | undefined,
-  url: URL,
-): CityOption | null {
+export function startCityForUrl(list: CityOption[] | undefined, url: URL): CityOption | null {
   const first = list?.[0]
   if (!first) return null
   return url.searchParams.get('city') === first.code ? null : first
@@ -53,7 +61,9 @@ export function takeCityRotationResume(): boolean {
   try {
     const at = Number(sessionStorage.getItem(cityRotationResumeKey))
     sessionStorage.removeItem(cityRotationResumeKey)
-    return Number.isFinite(at) && at > 0 && Date.now() - at < resumeTtl
+    const valid = Number.isFinite(at) && at > 0 && Date.now() - at < resumeTtl
+    if (valid) cityRotationResuming = true
+    return valid
   } catch {
     return false
   }

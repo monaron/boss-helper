@@ -79,6 +79,16 @@ export interface FormData {
   cityList: CityOption[]
   /** 连续 AI 筛选拒绝多少次后切换城市 */
   cityRejectThreshold: number
+  /** 定时开始: 每天到点自动开始投递 */
+  scheduledStart: boolean
+  /** 定时开始时间, HH:MM */
+  scheduledStartTime: string
+  /** 定时开始起效天数, 含开启当天 */
+  scheduledStartDays: number
+  /** 岗位池耗尽后自动复活 */
+  autoRevive: boolean
+  /** 自动复活间隔(分钟) */
+  autoReviveInterval: number
 
   version: string
 

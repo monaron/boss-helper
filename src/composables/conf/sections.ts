@@ -93,7 +93,7 @@ export function useConfigSections() {
                   type: 'checkbox',
                   key: 'activityFilter',
                   label: '活跃度过滤',
-                  help: '打开后会自动过滤掉最近未活跃的Boss发布的工作。以免浪费每天的100次机会。',
+                  help: '只投今日活跃: 打开后仅保留刚刚活跃/今日活跃的招聘者岗位, 本周活跃/本月活跃及无活跃信息都会跳过, 以免浪费每天的机会。',
                 },
                 {
                   type: 'checkbox',
@@ -325,6 +325,43 @@ export function useConfigSections() {
                 {
                   type: 'cityList',
                   key: 'cityList',
+                },
+              ],
+            },
+          ],
+        },
+
+        {
+          label: '定时开始',
+          value: 'schedule',
+          items: [{ type: 'scheduledStart' }],
+        },
+        {
+          label: '自动复活',
+          value: 'revive',
+          items: [
+            {
+              type: 'div',
+              class: 'grid grid-cols-2 gap-3',
+              items: [
+                {
+                  type: 'switch',
+                  key: 'autoRevive',
+                  label: '自动复活',
+                  help: '岗位池耗尽(没有新岗位可翻页)且今日投递数尚未达到投递数量时, 等待复活间隔后刷新岗位列表页并自动重新开始投递; 达到今日投递数量、BOSS每日150次上限或手动开始/暂停后不会再复活',
+                },
+                {
+                  type: 'inputNumber',
+                  key: 'autoReviveInterval',
+                  fieldProps: {
+                    label: '复活间隔(分钟)',
+                    'data-help':
+                      '岗位池耗尽后至少等待多少分钟再重新开始投递, 默认 20 分钟, 最少 1 分钟',
+                  },
+                  inputNumberProps: {
+                    min: 1,
+                    max: 1440,
+                  },
                 },
               ],
             },

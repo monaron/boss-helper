@@ -1,5 +1,6 @@
 import { shallowRef, ref, reactive } from 'vue'
 
+import { counter } from '@/message'
 import { createFeishuSync, feishuJobRow } from '@/utils/feishuSync'
 
 import type { HelperContext } from '../useHelper'
@@ -13,6 +14,8 @@ import {
 import { isDailyLimitError } from './deliverError'
 import { DependencyMissingError } from './handles'
 import { breakDelay, breakEvery, jitterDelay } from './pacing'
+import type { AutoReviveState } from './schedule'
+import { autoReviveKey, clearAutoRevivePending, saveAutoRevivePending } from './schedule'
 import type {
   Handler,
   Task,
@@ -561,12 +564,50 @@ export async function useDeliveryWorkflow<C extends HelperContext<C, T, S>, T, S
     withRun(() => runJob(data, mode))
   const execute = (data: WorkflowData<T, S>, index = 0) =>
     withRun(() => runJob(data, 'auto', index))
+
+  /**
+   * 岗位池耗尽(没有新岗位可翻页)但今日投递数仍未达到上限: 安排定时复活,
+   * 先持久化待复活状态并刷新岗位列表页, 页面重新加载后由页面内定时器到点自动开始投递.
+   * 城市轮换/每日上限/用户停止都不会走到这里.
+   */
+  const scheduleAutoRevive = async () => {
+    const conf = helper.conf.formData
+    if (conf.autoRevive === false) return
+    if (dailyLimitReached.value) return
+    const limit = Number(conf.deliveryLimit?.value ?? 0)
+    const success = helper.statistics.todayData.value.success
+    if (success >= limit) return
+    if (!isJobListUrl(new URL(location.href))) {
+      logger.warn('自动复活: 当前页面不是岗位列表, 取消自动复活')
+      return
+    }
+    const state = await saveAutoRevivePending(conf.autoReviveInterval, success)
+    const minutes = Math.max(1, Math.round((state.reviveAt - Date.now()) / 60_000))
+    logger.info(`自动复活: 岗位池已用尽, ${minutes} 分钟后自动重新开始投递`, {
+      success,
+      limit,
+      reviveAt: state.reviveAt,
+    })
+    toast.add({
+      title: '自动复活已安排',
+      description: `岗位池已用尽, 约 ${minutes} 分钟后刷新页面并重新开始投递`,
+      color: 'info',
+    })
+    window.setTimeout(() => {
+      void counter.storageGet<AutoReviveState | null>(autoReviveKey, null).then((current) => {
+        // 期间用户手动开始/停止会清除待复活状态, 此时不再刷新页面
+        if (current && current.reviveAt === state.reviveAt) location.reload()
+      })
+    }, 1500)
+  }
+
   const executeAll = (
     rawDataMap: Map<string, T>,
     mode: WorkflowMode = 'auto',
     options?: { keepCity?: boolean },
   ) =>
     withRun(async () => {
+      await clearAutoRevivePending()
       lastMode.value = mode
       aiRejectStreak = 0
       deliveredSinceBreak = 0
@@ -616,14 +657,21 @@ export async function useDeliveryWorkflow<C extends HelperContext<C, T, S>, T, S
       )
       const seenJobs = new Set<string>()
       let repeatedJobs = 0
+      // 岗位池耗尽(无新岗位可翻页) vs 达到每日投递上限
+      let exhausted = false
+      let limitReached = false
       while (!isStop()) {
         const jobs = helper.jobList.value.slice()
-        if (!jobs.length) break
+        if (!jobs.length) {
+          exhausted = true
+          break
+        }
         const hasNewJobs = jobs.some((job) => !seenJobs.has(job.key))
         repeatedJobs = hasNewJobs ? 0 : repeatedJobs + jobs.length
         for (const job of jobs) seenJobs.add(job.key)
         if (repeatedJobs >= 50) {
           logger.warn('连续遇到至少 50 个重复岗位且没有新岗位，停止翻页')
+          exhausted = true
           break
         }
         for (const [index, jobData] of jobs.entries()) {
@@ -631,8 +679,10 @@ export async function useDeliveryWorkflow<C extends HelperContext<C, T, S>, T, S
           if (
             mode === 'auto' &&
             helper.statistics.todayData.value.success >= helper.conf.formData.deliveryLimit.value
-          )
+          ) {
+            limitReached = true
             return
+          }
           current.value = index + 1
           const jobStatus = helper.jobResultMaps.get(jobData.key)?.status
           if (
@@ -660,8 +710,10 @@ export async function useDeliveryWorkflow<C extends HelperContext<C, T, S>, T, S
         if (
           mode === 'auto' &&
           helper.statistics.todayData.value.success >= helper.conf.formData.deliveryLimit.value
-        )
+        ) {
+          limitReached = true
           break
+        }
         void feishuSync.flush()
         const hasMore = await helper.loadMoreJob(
           delay(
@@ -669,10 +721,25 @@ export async function useDeliveryWorkflow<C extends HelperContext<C, T, S>, T, S
             isStop,
           ),
         )
-        if (!hasMore) break
+        if (!hasMore) {
+          exhausted = true
+          break
+        }
+      }
+      if (
+        exhausted &&
+        !isStop() &&
+        !limitReached &&
+        !dailyLimitReached.value &&
+        mode === 'auto' &&
+        helper.statistics.todayData.value.success < helper.conf.formData.deliveryLimit.value
+      ) {
+        await scheduleAutoRevive()
       }
     })
   const stop = () => {
+    // 用户停止或流程内停止(城市轮换/每日上限): 取消待执行的自动复活
+    void clearAutoRevivePending()
     if (busy.value) {
       status.value = 'stop'
       notifyStop()

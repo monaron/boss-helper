@@ -141,6 +141,7 @@ export type ConfigItem =
         | 'checkbox'
         | 'switch'
         | 'cityList'
+        | 'scheduledStart'
         | (
             | 'salaryRange'
             | 'companySizeRange'

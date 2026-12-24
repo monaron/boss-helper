@@ -13,6 +13,7 @@ import FormItem from './Form/FormItem.vue'
 import FormRange from './Form/FormRange.vue'
 import FormSelect from './Form/FormSelect.vue'
 import SalaryRange from './SalaryRange.vue'
+import ScheduledStart from './ScheduledStart.vue'
 
 const props = defineProps<{
   item: ConfigItem
@@ -99,6 +100,7 @@ const exp = computed(() => {
     <UCheckbox v-model="conf.formData[item.key]" :label="item.label" />
   </span>
   <CityList v-else-if="item.type === 'cityList'" />
+  <ScheduledStart v-else-if="item.type === 'scheduledStart'" />
   <span
     v-else-if="item.type === 'checkbox-expire'"
     :data-help="item.help"
